@@ -8,7 +8,7 @@
 - 网络参数：读取、校验、本地草稿、直接写入、修改 IP 前确认。
 - 视频/OSD：源工具选项、范围校验、本地草稿；接口响应可确认时直接写入，否则网页完成。
 - 车牌记录：本地浏览、CSV 导入/导出、筛选与详情。
-- 白名单：本地增删改、车牌/时间校验、源工具兼容 CSV 导入导出；通过已复原的私有 BUS 协议读取、逐条写入、删除并回读确认相机白名单。网页 `dbopr.php` 为首选通道，超时后 5 分钟内直接回退 BUS；BUS 响应 `id` 不一致不判失败。真实相机能力在实测成功前保持“未知”。
+- 白名单：本地增删改、车牌/时间校验、源工具兼容 CSV 导入导出；通过已复原的私有 BUS 协议读取、逐条写入、删除并回读确认相机白名单。网页 `dbopr.php` 为首选通道，超时后 5 分钟内直接回退 BUS；BUS 响应 `id` 不一致不判失败，登录挑战兼容数字 `active_id` 与无挑战设备。真实相机能力在实测成功前保持“未知”。
 - 规则：本地规则草稿、触发间隔/方向/车牌宽度校验。
 - 更多：配置 JSON 导入导出、设备网页、主题设置、演示数据、关于与限制。
 - Material 3 深浅色、系统返回、edge-to-edge 布局、48 dp 触控目标。
@@ -18,7 +18,16 @@
 - GitHub Release（含 APK/源码/校验和）：https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.0
 - 源码仓库：https://github.com/quanquna0319/lpr-android
 - GitHub Actions：每次推送到 main 自动构建并上传 APK artifact；工作流见 `.github/workflows/build-apk.yml`。
-- 当前构建：1.1.1（versionCode 3），修复真实相机白名单写入的传输兼容问题。
+- 当前构建：1.1.2（versionCode 4），修复真实相机 BUS 登录挑战（数字型 `active_id`、无挑战时跳过认证）。
+
+### 1.1.2 文件
+
+APK 不提交进仓库，见 [Release v1.1.2](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.2) 与本目录 `SHA256SUMS.txt`。
+
+| 文件 | 说明 |
+|---|---|
+| `一体机配置工具-Android-1.1.2-debug.apk` | Debug 构建，applicationId `com.lpr.fieldconfig.debug`，可直接侧载 |
+| `lpr-android-1.1.2-debug.apk` | 同一文件的 ASCII 文件名副本 |
 
 ### 1.1.1 文件
 

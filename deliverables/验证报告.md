@@ -1,7 +1,7 @@
 # 验证报告
 
 日期：2026-12-03  
-项目：一体机配置工具 Android 1.1.1（含局域网搜索与白名单传输兼容修复）  
+项目：一体机配置工具 Android 1.1.2（含局域网搜索与白名单传输兼容修复）  
 包名：`com.lpr.fieldconfig`（Release）/ `com.lpr.fieldconfig.debug`（Debug）
 
 ## 结论
@@ -10,7 +10,9 @@
 
 **当前证据证明 Android 客户端可以按已复原协议读写 mock 相机白名单；尚未连接真实相机，因此不声称真实设备兼容性已经确认。**
 
-1.1.1 针对现场真实相机回传的错误修复了白名单写入的两个传输层缺陷：网页 `dbopr.php` 超时后不再每次重等满超时（同一地址 5 分钟内直接走私有 BUS），BUS 响应 `id` 与请求不一致时不再判失败（部分固件回填自身序列号），只在状态码拒绝时报错，并同时给出请求 id 与响应 id。**1.1.1 未经真实相机复测，现场结论仍以用户回传为准。**
+1.1.1 针对现场真实相机回传的错误修复了白名单写入的两个传输层缺陷：网页 `dbopr.php` 超时后不再每次重等满超时（同一地址 5 分钟内直接走私有 BUS），BUS 响应 `id` 与请求不一致时不再判失败（部分固件回填自身序列号），只在状态码拒绝时报错，并同时给出请求 id 与响应 id。
+
+1.1.2 继续修复现场回传的 `设备响应缺少有效字段：active_id`：固件 `tcp_rx_app` 的登录挑战模板里 `active_id` 是数字（`{"active_id":0,...}`），旧代码按字符串读取必然失败；同时固件鉴权级别包含“none encrypt”，设备可能只回状态码、不下发 `signature`。1.1.2 兼容数字与字符串两种 `active_id`、兼容字段位于顶层或 `body` 内、无挑战时跳过认证直接进入业务请求（读写结果与回读仍是唯一成功依据），并在错误里附带原始响应片段。**1.1.2 尚未经真实相机复测，现场结论仍以用户回传为准。**
 
 ## 构建与静态检查
 
@@ -22,7 +24,7 @@ ANDROID_HOME=/vol1/1000/deepseek/破甲/toolchain/android-sdk ./scripts/verify.s
 
 结果：**通过**。
 
-- `testDebugUnitTest`：85 个测试，0 失败，0 错误，0 跳过（1.1.1 新增/改写 4 项：BUS 响应 id 容错、`state_code` 兼容、`dbopr.php` 超时缓存后快速回退、`replaceAll` 异常分类）。
+- `testDebugUnitTest`：87 个测试，0 失败，0 错误，0 跳过（1.1.1 新增/改写 4 项：BUS 响应 id 容错、`state_code` 兼容、`dbopr.php` 超时缓存后快速回退、`replaceAll` 异常分类；1.1.2 新增 2 项：数字 `active_id` 兼容、无挑战时跳过认证）。
 - `lintDebug`：0 errors，48 warnings。
 - `assembleDebug`：通过。
 - `assembleRelease`：通过。
@@ -38,21 +40,22 @@ ANDROID_HOME=/vol1/1000/deepseek/破甲/toolchain/android-sdk ./scripts/verify.s
 | VzHashTest | 7 |
 | VzHttpClientTest | 17 |
 | VzLoginEncoderTest | 5 |
-| VzPrivateWhitelistClientIntegrationTest | 17 |
+| VzPrivateWhitelistClientIntegrationTest | 19 |
 | FirmwareHttpWhitelistClientTest | 6 |
 | ValidatorsTest | 6 |
 | LanDiscoveryTest | 8 |
-| **合计** | **85** |
+| **合计** | **87** |
 
 ## APK 信息
 
 | 文件 | 大小 | SHA-256 |
 |---|---:|---|
+| `一体机配置工具-Android-1.1.2-debug.apk` | 23,190,527 bytes | `c861fa350a9bdb66ddb798e4fa798212eb47ffb4fd5d643fe6177672c9bf9d1a` |
 | `一体机配置工具-Android-1.1.1-debug.apk` | 23,190,523 bytes | `cc41652cd6c9bfe79f26f20e15ffa1dbe182bd69b5b8b715b196b64301b51e76` |
 | `一体机配置工具-Android-1.1.1.apk` | 15,975,992 bytes | `eaf6c8e710d80089d8958d27fd13a0a321adb8fc016239a98615bc906292f842` |
 
-- versionName：Release `1.1.1` / Debug `1.1.1-debug`
-- versionCode：`3`
+- versionName：Release `1.1.2` / Debug `1.1.2-debug`
+- versionCode：`4`
 - v1.1.0 的 APK 仍保留在 GitHub Release `v1.1.0` 与 `deliverables/一体机配置工具-Android-1.1.0.apk`。
 - minSdk：`26`（Android 8.0）
 - targetSdk / compileSdk：`35`
@@ -80,6 +83,15 @@ ANDROID_HOME=/vol1/1000/deepseek/破甲/toolchain/android-sdk ./scripts/verify.s
 - 删除安全：删除后回读，确认目标车牌消失且其他车牌保持不变；失败时保留本机记录。
 - 并发安全：本机白名单编辑与相机同步通过进程内 Mutex 串行化，同步期间锁定本机修改。
 - 地址安全：带凭据的 HTTP 登录仅允许本机/局域网设备地址，禁止公网明文凭据。
+
+## 1.1.2 BUS 登录挑战兼容
+
+现场真实相机报 `无法连接设备网页服务：该设备网页白名单接口此前无响应，本次直接使用私有 BUS 通道；设备响应缺少有效字段：active_id`。
+
+- 固件证据：`sqfs1/exec/tcp_rx_app` @0x8bbe1 的登录挑战模板为 `{"active_id":0,"encrypt_key":"123456789","encrypt_method":[{"method_index":0,"method_name":"none encrypt"},…]}`，`active_id` 是数字；同文件 @0x8fba6 的日志字符串含 `LoginAuth %d`、`none encrypt`、`must login`、`must login and encrypt`，说明设备存在“无需登录鉴权”级别。
+- 修复：`active_id`/`signature` 读取兼容字符串与数字、兼容顶层与 `body` 嵌套；无 `signature` 时按“设备未启用挑战”跳过 `login_authentication`，直接进入业务请求；`login_authentication` 被拒绝时错误前缀为 `设备登录鉴权被拒绝`；挑战解析失败时错误附带截断到 320 字符的原始响应。
+- 回退通道失败信息改为先列私有 BUS 的真实原因、后列网页通道说明，并保留异常消息（此前被折叠成“通道异常”）。
+- 边界：跳过认证不等于放弃校验——`readAll` 与写后回读仍是唯一成功依据，失败会原样上报，不会伪造成功。
 
 ## 1.1.1 白名单传输兼容修复
 

@@ -1,3 +1,5 @@
+c861fa350a9bdb66ddb798e4fa798212eb47ffb4fd5d643fe6177672c9bf9d1a  一体机配置工具-Android-1.1.2-debug.apk
+c861fa350a9bdb66ddb798e4fa798212eb47ffb4fd5d643fe6177672c9bf9d1a  lpr-android-1.1.2-debug.apk
 cc41652cd6c9bfe79f26f20e15ffa1dbe182bd69b5b8b715b196b64301b51e76  lpr-android-1.1.1-debug.apk
 cc41652cd6c9bfe79f26f20e15ffa1dbe182bd69b5b8b715b196b64301b51e76  一体机配置工具-Android-1.1.1-debug.apk
 eaf6c8e710d80089d8958d27fd13a0a321adb8fc016239a98615bc906292f842  一体机配置工具-Android-1.1.1.apk

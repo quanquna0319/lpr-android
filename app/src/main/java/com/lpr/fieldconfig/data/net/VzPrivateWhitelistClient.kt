@@ -280,9 +280,17 @@ class VzPrivateWhitelistClient(
             put("block_flag", 1)
         }
         val startResponse = session.request(start, "cmd", 12345, requireState = true)
-        val activeId = startResponse.requiredString("active_id")
-        val signature = startResponse.requiredString("signature")
-        if (activeId.isBlank() || signature.isBlank()) throw ProtocolException("设备未返回有效的登录挑战")
+        val challenge = startResponse.loginChallenge()
+        val signature = challenge.signature
+        if (signature.isNullOrBlank()) {
+            // 固件 tcp_rx_app 的鉴权级别包含 "none encrypt"（见字符串表 LoginAuth/none encrypt），
+            // 此时 start_login 只回状态码、不下发挑战。直接进入业务请求，由设备自行决定是否拒绝；
+            // 读取结果和写后回读仍然是唯一的成功依据。
+            return
+        }
+        if (challenge.activeId.isNullOrBlank()) {
+            throw ProtocolException("设备登录挑战缺少 active_id：${startResponse.diagnostic()}")
+        }
 
         val authentication = buildJsonObject {
             put("cmd", "login_authentication")
@@ -292,7 +300,11 @@ class VzPrivateWhitelistClient(
             put("authentication", VzHash.loginAuth(username, signature))
             put("encrypt_method", 12345)
         }
-        session.request(authentication, "cmd", "132156", requireState = true)
+        try {
+            session.request(authentication, "cmd", "132156", requireState = true)
+        } catch (error: ProtocolException) {
+            throw ProtocolException("设备登录鉴权被拒绝：${error.message}")
+        }
     }
 
     private suspend fun readAll(session: BusSession): List<CameraWhitelistRecord> {
@@ -471,6 +483,27 @@ class VzPrivateWhitelistClient(
         }
     }
 
+    private data class LoginChallenge(val activeId: String?, val signature: String?)
+
+    /**
+     * 固件的 start_login 响应有两种形态：字段在顶层，或包在 body 里；active_id 是数字
+     * （模板见 tcp_rx_app @0x8bbe1：`{"active_id":0,...}`），不能当成字符串读。
+     */
+    private fun JsonObject.loginChallenge(): LoginChallenge {
+        val body = this["body"] as? JsonObject
+        return LoginChallenge(
+            activeId = scalarText("active_id") ?: body?.scalarText("active_id"),
+            signature = scalarText("signature") ?: body?.scalarText("signature"),
+        )
+    }
+
+    private fun JsonObject.scalarText(key: String): String? {
+        val primitive = this[key] as? JsonPrimitive ?: return null
+        return primitive.contentOrNull?.takeIf { it.isNotBlank() }
+    }
+
+    private fun JsonObject.diagnostic(): String = toString().take(DIAGNOSTIC_LIMIT)
+
     private fun JsonObject.requiredString(key: String): String {
         val value = this[key] as? JsonPrimitive
         if (value == null || !value.isString || value.content.isBlank()) {
@@ -508,6 +541,7 @@ class VzPrivateWhitelistClient(
     private companion object {
         const val PAGE_SIZE = 100
         const val WHITELIST_MODULE = "BUS_WHITE_LIST_REQUEST"
+        const val DIAGNOSTIC_LIMIT = 320
         val IPV4_PATTERN = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$")
     }
 }

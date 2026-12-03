@@ -399,6 +399,42 @@ class VzPrivateWhitelistClientIntegrationTest {
     }
 
     @Test(timeout = 20_000)
+    fun acceptsNumericActiveIdFromStartLogin() = runTest {
+        // 固件模板里 active_id 是数字（tcp_rx_app @0x8bbe1），不能用字符串读取。
+        val requests = startBusServer { request, _ ->
+            if (operationOf(request) == "start_login") {
+                JsonObject(responseFor(request).toMutableMap().apply { put("active_id", JsonPrimitive(0)) })
+            } else {
+                responseFor(request)
+            }
+        }
+
+        val result = client.readAll(device(), credentials)
+
+        assertTrue(result.toString(), result is VzResult.Confirmed)
+        assertEquals(4, requests.get(10, TimeUnit.SECONDS).size)
+    }
+
+    @Test(timeout = 20_000)
+    fun skipsAuthenticationWhenDeviceSendsNoChallenge() = runTest {
+        // 固件鉴权级别含 "none encrypt"：start_login 只回状态码时直接进入业务请求。
+        val requests = startBusServer(expectedRequests = 3) { request, _ ->
+            if (operationOf(request) == "start_login") {
+                JsonObject(responseFor(request).filterKeys { it != "signature" })
+            } else {
+                responseFor(request)
+            }
+        }
+
+        val result = client.readAll(device(), credentials)
+
+        assertTrue(result.toString(), result is VzResult.Confirmed)
+        val sent = requests.get(10, TimeUnit.SECONDS)
+        assertEquals(3, sent.size)
+        assertTrue(sent.none { operationOf(it) == "login_authentication" })
+    }
+
+    @Test(timeout = 20_000)
     fun replaceAllVerifiesReadbackCaseInsensitivelyWithoutRewritingRequestedPlate() = runTest {
         val lowercaseRecord = record.copy(plate = record.plate.lowercase(Locale.ROOT))
         val requests = startBusServer(expectedRequests = 5) { request, _ ->

@@ -54,20 +54,31 @@ class FallbackWhitelistClient(
             operation(primary)
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Exception) {
-            VzResult.Failed("网页白名单通道异常")
+        } catch (error: Exception) {
+            VzResult.Failed(failureText("网页白名单通道异常", error))
         }
         if (first is VzResult.Confirmed) return@withContext first
         val second = try {
             operation(secondary)
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Exception) {
-            VzResult.Failed("私有 BUS 白名单通道异常")
+        } catch (error: Exception) {
+            VzResult.Failed(failureText("私有 BUS 白名单通道异常", error))
         }
         if (second is VzResult.Confirmed) return@withContext second
         val firstMessage = (first as? VzResult.Failed)?.message.orEmpty()
         val secondMessage = (second as? VzResult.Failed)?.message.orEmpty()
-        VzResult.Failed(listOf(firstMessage, secondMessage).filter { it.isNotBlank() }.distinct().joinToString("；"))
+        // 私有 BUS 是最后真正试过的通道，把它的原因放在前面，网页通道的说明跟在后面，
+        // 这样现场看到的第一句话就是最接近根因的那一句。
+        val parts = listOf(
+            secondMessage.takeIf { it.isNotBlank() }?.let { "私有 BUS 通道：$it" },
+            firstMessage.takeIf { it.isNotBlank() }?.let { "网页通道：$it" },
+        ).filterNotNull()
+        VzResult.Failed(parts.joinToString("；"))
+    }
+
+    private fun failureText(prefix: String, error: Exception): String {
+        val detail = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+        return "$prefix：$detail"
     }
 }
