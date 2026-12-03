@@ -10,6 +10,15 @@ android {
     namespace = "com.lpr.fieldconfig"
     compileSdk = 35
 
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     defaultConfig {
         applicationId = "com.lpr.fieldconfig"
         minSdk = 26
