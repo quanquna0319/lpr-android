@@ -41,8 +41,16 @@ jobs:
         working-directory: ios_app
         run: flutter build ipa --no-codesign --build-name 1.1.4 --build-number 6
 
-      - name: List artifacts
-        run: find ios_app/build/ios/ipa -maxdepth 2 -type f -print
+      # Flutter 3.50 的 --no-codesign 只产出 xcarchive，不直接生成 ipa；
+      # 这里从 archive 中取出 .app 并手工打包为未签名 ipa。
+      - name: Package unsigned IPA
+        working-directory: ios_app
+        run: |
+          set -euo pipefail
+          mkdir -p build/ios/ipa/Payload
+          cp -R build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app build/ios/ipa/Payload/
+          (cd build/ios/ipa && zip -qry lpr-fieldconfig-ios-unsigned-1.1.4.ipa Payload)
+          ls -lh build/ios/ipa/*.ipa
 
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
