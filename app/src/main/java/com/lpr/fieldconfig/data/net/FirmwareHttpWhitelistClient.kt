@@ -26,7 +26,9 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.net.ProtocolException
+import java.net.SocketTimeoutException
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -42,6 +44,13 @@ class FirmwareHttpWhitelistClient(
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
         .build(),
+    // 白名单接口给更短的上限：部分型号根本没有 /dbopr.php，会让连接挂到读超时，
+    // 快速失败后由 FallbackWhitelistClient 转到私有 BUS，避免每次操作都卡十几秒。
+    dboprClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.SECONDS)
+        .callTimeout(8, TimeUnit.SECONDS)
+        .build(),
     cookieJar: CookieJar = InMemoryCookieJar(),
     private val json: Json = Json { ignoreUnknownKeys = true; isLenient = true },
 ) : WhitelistClient {
@@ -50,6 +59,13 @@ class FirmwareHttpWhitelistClient(
         .followRedirects(false)
         .followSslRedirects(false)
         .build()
+    private val dboprHttp = dboprClient.newBuilder()
+        .cookieJar(cookieJar)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+    /** 记录已确认不响应 /dbopr.php 的设备，短期内直接走私有 BUS，避免重复等待超时。 */
+    private val dboprUnresponsive = ConcurrentHashMap<String, Long>()
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val formMediaType = "application/x-www-form-urlencoded".toMediaType()
 
@@ -98,10 +114,11 @@ class FirmwareHttpWhitelistClient(
             VzResult.Confirmed(Unit)
         } catch (error: CancellationException) {
             throw error
+        } catch (error: ProtocolException) {
+            // ProtocolException 也是 IOException，必须先捕获，否则会被误报成“无法连接设备网页服务”。
+            VzResult.Failed("设备网页白名单响应无效或登录失败：${error.message ?: "无详细说明"}")
         } catch (error: IOException) {
             VzResult.Failed("无法连接设备网页服务：${error.message ?: "请检查地址、端口和网络"}")
-        } catch (error: ProtocolException) {
-            VzResult.Failed("设备网页白名单响应无效或登录失败：${error.message ?: "无详细说明"}")
         } catch (error: IllegalArgumentException) {
             VzResult.Failed("设备白名单数据格式无效：${error.message ?: "无详细说明"}")
         } catch (error: Exception) {
@@ -223,18 +240,32 @@ class FirmwareHttpWhitelistClient(
     }
 
     private suspend fun post(base: HttpUrl, envelope: JsonObject, operation: String): JsonObject {
+        val hostKey = "${base.host}:${base.port}"
+        val unresponsiveSince = dboprUnresponsive[hostKey]
+        if (unresponsiveSince != null) {
+            if (System.currentTimeMillis() - unresponsiveSince < DBOPR_RETRY_AFTER_MS) {
+                throw IOException("该设备网页白名单接口此前无响应，本次直接使用私有 BUS 通道")
+            }
+            dboprUnresponsive.remove(hostKey)
+        }
         val request = Request.Builder()
             .url(base.newBuilder().encodedPath("/dbopr.php").build())
             .header("Accept", "application/json, text/plain, */*")
             .header("X-Requested-With", "XMLHttpRequest")
             .post(envelope.toString().toRequestBody(jsonMediaType))
             .build()
-        return client.newCall(request).await().use { response ->
-            val body = response.body?.string().orEmpty().trim()
-            if (response.code != 200) throw IOException("$operation 失败：HTTP ${response.code}")
-            val parsed = json.parseToJsonElement(body) as? JsonObject
-                ?: throw ProtocolException("$operation 返回格式错误")
-            parsed
+        return try {
+            dboprHttp.newCall(request).await().use { response ->
+                val body = response.body?.string().orEmpty().trim()
+                if (response.code != 200) throw IOException("$operation 失败：HTTP ${response.code}")
+                val parsed = json.parseToJsonElement(body) as? JsonObject
+                    ?: throw ProtocolException("$operation 返回格式错误")
+                dboprUnresponsive.remove(hostKey)
+                parsed
+            }
+        } catch (error: SocketTimeoutException) {
+            dboprUnresponsive[hostKey] = System.currentTimeMillis()
+            throw IOException("设备网页白名单接口无响应（$operation），该型号可能未启用 /dbopr.php")
         }
     }
 
@@ -278,5 +309,6 @@ class FirmwareHttpWhitelistClient(
 
     private companion object {
         const val PAGE_SIZE = 50
+        const val DBOPR_RETRY_AFTER_MS = 5 * 60 * 1000L
     }
 }

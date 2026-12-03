@@ -1,7 +1,7 @@
 # 验证报告
 
 日期：2026-12-03  
-项目：一体机配置工具 Android 1.1.0（含局域网搜索）  
+项目：一体机配置工具 Android 1.1.1（含局域网搜索与白名单传输兼容修复）  
 包名：`com.lpr.fieldconfig`（Release）/ `com.lpr.fieldconfig.debug`（Debug）
 
 ## 结论
@@ -9,6 +9,8 @@
 1.1.0 已实现相机白名单的私有 BUS 协议读取、逐条合并写入、完整替换、删除与回读验证，并新增固件中已确认的网页 `dbopr.php` 白名单通道作为首选传输、BUS 作为回退。协议依据来自对 `VzLPRSDK.dll` 的静态/动态分析与 VZ C3 相机固件提取，并在独立 mock 相机上完成了 Android 模拟器端到端验证。新增局域网搜索：HTTP 指纹确认 + 被动组播线索，不发送未确认探测报文。
 
 **当前证据证明 Android 客户端可以按已复原协议读写 mock 相机白名单；尚未连接真实相机，因此不声称真实设备兼容性已经确认。**
+
+1.1.1 针对现场真实相机回传的错误修复了白名单写入的两个传输层缺陷：网页 `dbopr.php` 超时后不再每次重等满超时（同一地址 5 分钟内直接走私有 BUS），BUS 响应 `id` 与请求不一致时不再判失败（部分固件回填自身序列号），只在状态码拒绝时报错，并同时给出请求 id 与响应 id。**1.1.1 未经真实相机复测，现场结论仍以用户回传为准。**
 
 ## 构建与静态检查
 
@@ -20,8 +22,8 @@ ANDROID_HOME=/vol1/1000/deepseek/破甲/toolchain/android-sdk ./scripts/verify.s
 
 结果：**通过**。
 
-- `testDebugUnitTest`：83 个测试，0 失败，0 错误，0 跳过（新增 `LanDiscoveryTest` 7 项、`FirmwareHttpWhitelistClientTest` 5 项）。
-- `lintDebug`：0 errors，48 warnings，2 information。
+- `testDebugUnitTest`：85 个测试，0 失败，0 错误，0 跳过（1.1.1 新增/改写 4 项：BUS 响应 id 容错、`state_code` 兼容、`dbopr.php` 超时缓存后快速回退、`replaceAll` 异常分类）。
+- `lintDebug`：0 errors，48 warnings。
 - `assembleDebug`：通过。
 - `assembleRelease`：通过。
 - Release APK 签名校验：通过，APK Signature Scheme v2，1 个签名者。
@@ -36,20 +38,22 @@ ANDROID_HOME=/vol1/1000/deepseek/破甲/toolchain/android-sdk ./scripts/verify.s
 | VzHashTest | 7 |
 | VzHttpClientTest | 17 |
 | VzLoginEncoderTest | 5 |
-| VzPrivateWhitelistClientIntegrationTest | 16 |
+| VzPrivateWhitelistClientIntegrationTest | 17 |
+| FirmwareHttpWhitelistClientTest | 6 |
 | ValidatorsTest | 6 |
-| LanDiscoveryTest | 7 |
-| **合计** | **77** |
+| LanDiscoveryTest | 8 |
+| **合计** | **85** |
 
 ## APK 信息
 
 | 文件 | 大小 | SHA-256 |
 |---|---:|---|
-| `一体机配置工具-Android-1.1.0.apk` | 15,902,176 bytes | `53eb9bf323698731017f7a44943581f60ffe2bac8bfcffc779806bf8258505cf` |
-| `一体机配置工具-Android-1.1.0-debug.apk` | 23,174,139 bytes | `8a8bcf02a7417f857e646e2ea8925569b47f2ccb28b48391f4b47294131dc59a` |
+| `一体机配置工具-Android-1.1.1-debug.apk` | 23,190,523 bytes | `cc41652cd6c9bfe79f26f20e15ffa1dbe182bd69b5b8b715b196b64301b51e76` |
+| `一体机配置工具-Android-1.1.1.apk` | 15,975,992 bytes | `eaf6c8e710d80089d8958d27fd13a0a321adb8fc016239a98615bc906292f842` |
 
-- versionName：Release `1.1.0` / Debug `1.1.0-debug`
-- versionCode：`2`
+- versionName：Release `1.1.1` / Debug `1.1.1-debug`
+- versionCode：`3`
+- v1.1.0 的 APK 仍保留在 GitHub Release `v1.1.0` 与 `deliverables/一体机配置工具-Android-1.1.0.apk`。
 - minSdk：`26`（Android 8.0）
 - targetSdk / compileSdk：`35`
 - 签名证书：CN=Android Debug，RSA 2048
@@ -76,6 +80,19 @@ ANDROID_HOME=/vol1/1000/deepseek/破甲/toolchain/android-sdk ./scripts/verify.s
 - 删除安全：删除后回读，确认目标车牌消失且其他车牌保持不变；失败时保留本机记录。
 - 并发安全：本机白名单编辑与相机同步通过进程内 Mutex 串行化，同步期间锁定本机修改。
 - 地址安全：带凭据的 HTTP 登录仅允许本机/局域网设备地址，禁止公网明文凭据。
+
+## 1.1.1 白名单传输兼容修复
+
+现场真实相机写入白名单时返回 `无法连接设备网页服务：timeout；设备响应 ID 不匹配`，而相机侧可能已经写入，属于“报失败但实际生效”的误导性错误。
+
+- 原因一（主通道）：`POST /dbopr.php` 在部分型号上无响应，客户端被 12 s 读超时拖住，且每次写入都重新等待。
+- 原因二（回退通道）：BUS 响应 `id` 未回显请求值（固件填入自身序列号），旧逻辑在第一个响应就抛 `设备响应 ID 不匹配`，导致从未进入真正的写操作。
+- 修复一：BUS 不再硬校验 `id`，只保留 `module` 校验；每个操作独立连接、单帧在途，操作类型已可区分响应。状态码读取兼容 `state` 与 `state_code`，拒绝时错误信息包含 `state`、请求 id、响应 id。
+- 修复二：`/dbopr.php` 使用独立 OkHttp 客户端（4 s 连接 / 5 s 读 / 8 s 总超时）；同一 `host:port` 超时后 5 分钟内直接走 BUS，避免重复等待。
+- 修复三：`replaceAll` 先捕获 `ProtocolException` 再捕获 `IOException`，协议错误不再被误报成“无法连接设备网页服务”。
+- 未改动：`CameraWhitelistRecord` 的整型字段仍拒绝数字字符串（固件按 JSON 数字发送，`CameraWhitelistRecordTest` 明确锁定该行为）。
+
+验证边界：以上修复由 85 项单元测试覆盖，其中 4 项针对本次缺陷；尚未连接真实相机复测，真实固件行为仍需现场确认。
 
 ## 模拟器端到端验证
 
@@ -125,6 +142,6 @@ ANDROID_HOME=/vol1/1000/deepseek/破甲/toolchain/android-sdk ./scripts/verify.s
 - `artifacts/whitelist-emulator/release-startup.png`：Release 冷启动截图。
 - `artifacts/whitelist-emulator/release-ui.xml`：Release 冷启动 UI dump。
 - `artifacts/whitelist-emulator/release-crash.log`：Release crash buffer。
-- `app/build/test-results/testDebugUnitTest/`：83 个单元测试结果。
+- `app/build/test-results/testDebugUnitTest/`：85 个单元测试结果。
 - `app/build/reports/lint-results-debug.txt`：Lint 报告。
 - `specs/PROTOCOL_NOTES.md`：协议证据与实现边界。

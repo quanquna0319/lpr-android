@@ -188,15 +188,32 @@ class VzPrivateWhitelistClientIntegrationTest {
     }
 
     @Test(timeout = 20_000)
-    fun rejectsMismatchedResponseId() = runTest {
-        val requests = startBusServer(expectedRequests = 1) { request, _ ->
+    fun acceptsDifferingResponseIdWhenOperationMatches() = runTest {
+        // 现场固件（2026-12-03 实测）会用自身序列号回填 id，而不是回显请求 id。
+        // 每个操作都是新建连接、单帧在途，操作类型已能区分响应，因此不应判失败。
+        val requests = startBusServer { request, _ ->
             withResponseOverrides(request, id = JsonPrimitive(999999))
         }
 
         val result = client.readAll(device(), credentials)
 
-        assertFailure(result, "ID 不匹配")
-        assertEquals(1, requests.get(10, TimeUnit.SECONDS).size)
+        assertTrue(result.toString(), result is VzResult.Confirmed)
+        val actual = (result as VzResult.Confirmed).value.single()
+        assertTrue(record.sameContent(actual))
+        assertEquals(record.toJsonObject(), actual.toJsonObject())
+        assertEquals(4, requests.get(10, TimeUnit.SECONDS).size)
+    }
+
+    @Test(timeout = 20_000)
+    fun acceptsStateCodeInsteadOfState() = runTest {
+        val requests = startBusServer { request, _ ->
+            withResponseOverrides(request, stateKey = "state_code")
+        }
+
+        val result = client.readAll(device(), credentials)
+
+        assertTrue(result.toString(), result is VzResult.Confirmed)
+        assertEquals(4, requests.get(10, TimeUnit.SECONDS).size)
     }
 
     @Test(timeout = 20_000)
@@ -531,11 +548,13 @@ class VzPrivateWhitelistClientIntegrationTest {
         request: JsonObject,
         id: JsonElement? = null,
         module: String? = null,
+        stateKey: String? = null,
     ): JsonObject = buildJsonObject {
         responseFor(request).forEach { (key, value) ->
             when {
                 key == "id" && id != null -> put(key, id)
                 key == "module" && module != null -> put(key, module)
+                key == "state" && stateKey != null -> put(stateKey, value)
                 else -> put(key, value)
             }
         }

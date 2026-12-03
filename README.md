@@ -19,7 +19,7 @@
 - GitHub Release（含 APK/源码/校验和）：https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.0
 - 源码仓库：https://github.com/quanquna0319/lpr-android
 - GitHub Actions：每次推送到 main 自动构建并上传 APK artifact；工作流见 `.github/workflows/build-apk.yml`。
-- 本仓库 `deliverables/` 同时保留中文名 APK 和 ASCII 名副本，内容与 Release 一致。
+- 1.1.1 现场修复版（含白名单传输兼容修复）通过 GitHub Release 附件与现场直发提供：`一体机配置工具-Android-1.1.1-debug.apk`（侧载用 Debug 包）、`一体机配置工具-Android-1.1.1.apk`（Release 构建）、`lpr-android-1.1.1-debug.apk`（ASCII 副本）。APK 二进制不再提交进仓库，校验值见 `deliverables/SHA256SUMS.txt`。
 
 ## 构建
 
@@ -50,7 +50,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ## 重要边界
 
 - 未实现原厂自动发现：源码仅证明 UDP 组播地址 `228.5.6.1` / `228.5.6.2`、端口 `22100`，探测报文内容尚未确认。相机固件进一步证明固件内部存在硬件信息组播实现，但报文字段仍未复原。现用局域网 HTTP 指纹扫描确认设备，被动组播监听仅作线索，绝不发送伪造探测报文。
-- 白名单写入优先使用固件中已确认的网页 `dbopr.php` 命令，失败时回退到 DLL 反汇编得到的 TCP_BUS_REQUEST；两种方式均回读验证后才显示已同步。
+- 白名单写入优先使用固件中已确认的网页 `dbopr.php` 命令，失败时回退到 DLL 反汇编得到的 TCP_BUS_REQUEST；两种方式均回读验证后才显示已同步。网页通道无响应时同一地址 5 分钟内直接走 BUS，不再重复等待超时；BUS 响应 `id` 与请求不一致不判失败（部分固件回填自身序列号），拒绝时错误信息会同时给出请求 id 与响应 id。
 - 已实现白名单所需的 TCP_BUS_REQUEST 子集；实时推送、云平台/PDNS、ETC、高级 PTZ 与其他未复原 BUS 命令仍未实现。
 - 车牌远程查询端点尚未完全确认，因此先提供本地 CSV 与设备网页入口。
 - 直接写入只有收到明确成功或回读一致才显示“设备已确认”；HTTP 200 但无确认时显示“请求已发送，待设备确认”。白名单写入后必须回读一致才标记“已同步”。

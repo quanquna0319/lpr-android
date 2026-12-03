@@ -7,3 +7,7 @@ release/*.jks
 release/keystore.properties
 __pycache__/
 *.pyc
+
+# APK 二进制走 GitHub Release 附件与现场直发，不提交到仓库
+deliverables/*.apk
+deliverables/*.zip

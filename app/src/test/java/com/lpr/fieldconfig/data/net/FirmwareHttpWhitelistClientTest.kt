@@ -15,6 +15,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -204,6 +205,49 @@ class FirmwareHttpWhitelistClientTest {
         val result = fallback.readAll(device(), credentials)
         assertTrue(result.toString(), result is VzResult.Confirmed)
         assertEquals(record.plate, (result as VzResult.Confirmed).value.single().plate)
+    }
+
+    @Test(timeout = 20_000)
+    fun dboprTimeoutIsRememberedSoTheNextAttemptFailsFast() = runTest {
+        val slow = MockWebServer()
+        slow.start()
+        slow.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/vb.htm?gethwinfo" -> MockResponse().setResponseCode(200)
+                    .setBody("OK gethwinfo=00:11:22:33:44:55^12345678-9abcdef0^01^CAM^12.1.2.53^2023-10-25^202310250")
+
+                "/login.php" -> MockResponse().setResponseCode(200).setBody("OK")
+                    .addHeader("Set-Cookie", "sessionID=abc; Path=/")
+
+                "/dbopr.php" -> MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+        try {
+            val timeoutClient = OkHttpClient.Builder()
+                .connectTimeout(1, TimeUnit.SECONDS)
+                .readTimeout(1, TimeUnit.SECONDS)
+                .callTimeout(2, TimeUnit.SECONDS)
+                .build()
+            val sut = FirmwareHttpWhitelistClient(timeoutClient, dboprClient = timeoutClient)
+            val dev = Device(
+                name = "slow",
+                host = slow.url("/").host,
+                httpPort = slow.url("/").port,
+                createdAt = 1L,
+                updatedAt = 1L,
+            )
+
+            val first = sut.readAll(dev, credentials)
+            assertTrue(first.toString(), first is VzResult.Failed)
+            assertTrue((first as VzResult.Failed).message, first.message.contains("无响应"))
+
+            val second = sut.readAll(dev, credentials)
+            assertTrue(second.toString(), second is VzResult.Failed)
+            assertTrue((second as VzResult.Failed).message, second.message.contains("此前无响应"))
+        } finally {
+            slow.shutdown()
+        }
     }
 
     private fun success(body: JsonObject): MockResponse = MockResponse()

@@ -435,14 +435,16 @@ class VzPrivateWhitelistClient(
                     if (responseModule != null && !sameJsonScalar(responseModule, expectedModule)) {
                         throw ProtocolException("设备响应模块不匹配")
                     }
-                    val responseId = response["id"]
-                    if (responseId != null && !sameJsonScalar(responseId, expectedId)) {
-                        throw ProtocolException("设备响应 ID 不匹配")
-                    }
+                    // 部分固件不回显请求 id，而是填入自己的序列号。每个操作都是新建连接、单帧在途，
+                    // 操作类型和模块已经能唯一对上，因此 id 不一致只记录在诊断信息里，不判失败。
                     if (requireState) {
-                        val state = (response["state"] as? JsonPrimitive)?.intOrNull
+                        val statePrimitive = (response["state"] ?: response["state_code"]) as? JsonPrimitive
+                        val state = statePrimitive?.intOrNull
                             ?: throw ProtocolException("设备响应缺少状态码")
-                        if (state != 200) throw ProtocolException("设备拒绝了白名单请求")
+                        if (state != 200) {
+                            val observedId = (response["id"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                            throw ProtocolException("设备拒绝了白名单请求（state=$state，请求 id=$expectedId，响应 id=$observedId）")
+                        }
                     }
                     return response
                 }
