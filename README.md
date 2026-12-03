@@ -16,9 +16,10 @@
 
 ## 下载与 GitHub 自动构建
 
-- GitHub Release（含 APK/源码/校验和）：https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.0
+- GitHub Release（含 APK/源码/校验和）：https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.4
 - 源码仓库：https://github.com/quanquna0319/lpr-android
 - GitHub Actions：每次推送到 main 自动构建并上传 APK artifact；工作流见 `.github/workflows/build-apk.yml`。
+- 1.1.4 行为修复版（删除白名单改为「仅删除相机」）：见 [Release v1.1.4](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.4)，含 `lpr-android-1.1.4-release.apk`、`lpr-android-1.1.4-debug.apk` 及校验和。本次把原「同时删除相机」改为「仅删除相机」：只删除相机侧白名单并回读确认，**本机记录保留**并标为「待写入相机」，不再误删本地数据；同步服务、界面文案与验证说明均已更新。
 - 1.1.3 现场修复版（VZ_C 9.1.3 新固件白名单协议）见 [Release v1.1.3](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.3)：`lpr-android-1.1.3-debug.apk`。本次按用户提供的正确型号固件 `VZ_C_9.1.3.2021111502.bin` 重新取证：白名单 BUS 顶层帧（无 `module`/`body`）、`start_login` 下发的 `signature` 用 `HMAC-SHA1(key=encrypt_key, message=signature)` 鉴权、`/dbopr.php` 失败时返回 HTTP 200 空 body。客户端新增 NEW/LEGACY 双帧自动识别，默认 AUTO，写操作在协议被明确拒绝前不重复下发。
 - 1.1.2 现场修复版（BUS 登录挑战兼容）见 [Release v1.1.2](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.2)：`lpr-android-1.1.2-debug.apk`（SHA-256 `c861fa35…`）。
 - 1.1.1 现场修复版（含白名单传输兼容修复）见 [Release v1.1.1](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.1)：`lpr-android-1.1.1-debug.apk`（侧载用 Debug 包，SHA-256 `cc41652c…`，与 `一体机配置工具-Android-1.1.1-debug.apk` 同一文件）。APK 二进制不提交进仓库，校验值见 `deliverables/SHA256SUMS.txt`。

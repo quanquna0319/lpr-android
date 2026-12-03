@@ -1,4 +1,6 @@
-# 一体机配置工具 · Android 1.1.3
+# 一体机配置工具 · Android 1.1.4
+
+> **1.1.4 行为修复**：白名单页原「同时删除相机」按钮改为「仅删除相机」。新行为只删除相机侧白名单并回读确认，**本机记录保留**并标记为「待写入相机」，不再连带删除本地数据。同步服务、界面文案与验证说明已同步更新。仓库 README「下载与 GitHub 自动构建」一节给出 APK 下载链接；APK 二进制不提交进仓库，以 GitHub Release 附件交付。
 
 中维/威智（VZ）车牌识别一体机的现场配置客户端。用来在局域网内给相机添加、修改、删除**白名单**车辆（车牌号 + 有效期 + 允许通行时段），并读写相机的基础配置。
 
@@ -9,16 +11,16 @@
 
 | 项目 | 值 |
 |---|---|
-| 文件名 | `一体机配置工具-Android-1.1.3.apk` |
-| 大小 | 16,014,996 字节（约 15.3 MiB） |
-| 版本 | versionName `1.1.3` / versionCode `5` |
+| 文件名 | `lpr-android-1.1.4-release.apk`（本文后续文件名与哈希以 1.1.3 历史交付为例；1.1.4 的实际文件与校验和见 [Release v1.1.4](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.4) 附件与 `SHA256SUMS.txt`） |
+| 大小 | 1.1.3 为 16,014,996 字节（约 15.3 MiB）；1.1.4 以 Release 附件为准 |
+| 版本 | 1.1.4：versionName `1.1.4` / versionCode `6`；1.1.3 历史包为 versionName `1.1.3` / versionCode `5` |
 | 包名 | `com.lpr.fieldconfig` |
 | 显示名称 | 一体机配置工具 |
 | 最低系统 | Android 8.0（API 26 / minSdk 26） |
 | 目标系统 | Android 15（API 35 / targetSdk 35、compileSdk 35） |
 | 签名 | Android debug keystore（CN=Android Debug，RSA 2048），证书 SHA-256 `d87c935d236829a9a303adb163ea72a4a18bf0f2268bca0efa8c2890dd007c9b` |
 | 签名方案 | APK Signature Scheme v2 |
-| SHA-256（APK 文件） | `75CE279FBD8B9842F58775FD143A2CB9E11DE41DD2517819C05B61D63A2E7636` |
+| SHA-256（1.1.4 release APK） | `1e164c454d4f258cf5015d498e5f8c1dafbe61329bebc18b771baace2851a4b1` |
 
 > **签名说明（重要）**：这个包用 Android 通用 debug 证书签名，方便本机直接交付、就地安装验证。它不是正式商店分发的密钥。正式对外分发前必须换私钥重新签名，否则任何拿到 debug.keystore 的人都能签出"看起来一样"的包。
 >
@@ -183,7 +185,9 @@ CSV 列与相机字段一一对应（车牌号、启用、过期日期、时段�
 
 | 文件 | 说明 |
 |---|---|
-| `一体机配置工具-Android-1.1.3.apk` | Release 安装包（debug 证书签名） |
+| `lpr-android-1.1.4-release.apk` | 1.1.4 Release 安装包（debug 证书签名，GitHub Release 附件） |
+| `lpr-android-1.1.4-debug.apk` | 1.1.4 Debug 安装包（GitHub Release 附件） |
+| `一体机配置工具-Android-1.1.3.apk` | 1.1.3 历史 Release 安装包（debug 证书签名） |
 | `SHA256SUMS.txt` | 全部交付文件的 SHA-256 |
 | `验证报告.md` | 真机联调证据、协议结论、本轮修复的缺陷 |
 | `启动截图.png` | Release 包白名单页实拍（1920×1080，相机 Camera-A，5 条） |
@@ -191,7 +195,22 @@ CSV 列与相机字段一一对应（车牌号、启用、过期日期、时段�
 | `白名单同步验证.log` | 相机侧原始交互记录（HTTP 网页通道 `/dbopr.php`，由真实 JSONL 日志转写）：合并语义、删除边界、401 用例、字段类型与取值范围容忍度；末尾附结论摘要 |
 | `车牌记录导出示例.csv` | CSV 导出格式示例 |
 
-## 十一、1.1.3 本轮修复的缺陷
+## 十一、1.1.4 本轮变更：删除白名单改为「仅删除相机」
+
+| 项目 | 1.1.3 及以前 | 1.1.4 |
+|---|---|---|
+| 按钮文案 | 「同时删除相机」 | 「仅删除相机」 |
+| 删除范围 | 删相机 + 删本机记录 | 只删相机侧白名单 |
+| 本机记录 | 被一并删除 | **保留**，状态标为「待写入相机」（`PENDING`、`lastSyncedAt=null`） |
+| 回读失败 | 保留本机记录 | 同样保留本机记录，且本机状态不变 |
+
+改动位置：`WhitelistSyncService.deleteOnCamera`（`WhitelistSyncService.kt:130`，`dao.delete(it)` → `dao.update(it.copy(syncState = PENDING, lastSyncedAt = null))`）；`WhitelistScreen.kt:659/706/716` 的说明、成功提示与按钮文案；仓库 `README.md`、`VERIFICATION.md` 的对应段落。
+
+为什么要这样：原「同时删除相机」会连带删除本机白名单，用户只想从相机删一条时本地数据也跟着消失；1.1.4 让两个删除操作彻底分开，本机记录保留为待写入状态，用户可按需重新写回相机。
+
+下载与校验：见 [Release v1.1.4](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.4) 附件中的 `lpr-android-1.1.4-release.apk` / `lpr-android-1.1.4-debug.apk` 与 `SHA256SUMS.txt`。
+
+## 十二、1.1.3 本轮修复的缺陷
 
 以下 7 个缺陷都是真机上实际复现、并有对应代码位置与验证记录的。使用者只需要知道以前会遇到什么、现在不会了，排查时可以对照。
 
@@ -211,7 +230,7 @@ CSV 列与相机字段一一对应（车牌号、启用、过期日期、时段�
 
 1.1.3 改成（E15）：完整替换前先读出相机当前列表 → 算出本机没有的车牌 → 用 `delete_white_list` 带 `plates` 数组显式删掉 → 再 `replace_white_list` 写入。任何一步设备没确认（`SentUnverified`）就整体中止，不会留下删了一半又开始写的中间态。
 
-## 十二、从源码构建（开发者）
+## 十三、从源码构建（开发者）
 
 ### 环境要求
 
