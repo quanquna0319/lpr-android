@@ -19,7 +19,7 @@
 - GitHub Release（含 APK/源码/校验和）：https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.0
 - 源码仓库：https://github.com/quanquna0319/lpr-android
 - GitHub Actions：每次推送到 main 自动构建并上传 APK artifact；工作流见 `.github/workflows/build-apk.yml`。
-- 1.1.1 现场修复版（含白名单传输兼容修复）通过 GitHub Release 附件与现场直发提供：`一体机配置工具-Android-1.1.1-debug.apk`（侧载用 Debug 包）、`一体机配置工具-Android-1.1.1.apk`（Release 构建）、`lpr-android-1.1.1-debug.apk`（ASCII 副本）。APK 二进制不再提交进仓库，校验值见 `deliverables/SHA256SUMS.txt`。
+- 1.1.1 现场修复版（含白名单传输兼容修复）见 [Release v1.1.1](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.1)：`lpr-android-1.1.1-debug.apk`（侧载用 Debug 包，SHA-256 `cc41652c…`，与 `一体机配置工具-Android-1.1.1-debug.apk` 同一文件）。APK 二进制不提交进仓库，校验值见 `deliverables/SHA256SUMS.txt`。
 
 ## 构建
 
