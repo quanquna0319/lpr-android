@@ -58,7 +58,7 @@ class VzHttpClient {
   Map<String, String> _headers(Device device) {
     final headers = <String, String>{
       'Accept': '*/*',
-      'User-Agent': 'lpr-fieldconfig-ios/1.1.3',
+      'User-Agent': 'lpr-fieldconfig-ios/1.1.4',
     };
     if (_cookies.isNotEmpty) headers['Cookie'] = _cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
     if (device.username.isNotEmpty) {

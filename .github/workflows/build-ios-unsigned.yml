@@ -39,7 +39,7 @@ jobs:
 
       - name: Build unsigned IPA
         working-directory: ios_app
-        run: flutter build ipa --no-codesign --build-name 1.1.3 --build-number 5
+        run: flutter build ipa --no-codesign --build-name 1.1.4 --build-number 6
 
       - name: List artifacts
         run: find ios_app/build/ios/ipa -maxdepth 2 -type f -print
@@ -47,6 +47,6 @@ jobs:
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: lpr-fieldconfig-ios-unsigned-1.1.3
+          name: lpr-fieldconfig-ios-unsigned-1.1.4
           path: ios_app/build/ios/ipa/*.ipa
           if-no-files-found: error

@@ -969,7 +969,7 @@ class MoreScreen extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.info_outline),
             title: const Text('关于'),
-            subtitle: const Text('版本 1.1.3 (5) · Flutter iOS 移植版'),
+            subtitle: const Text('版本 1.1.4 (6) · Flutter iOS 移植版'),
             onTap: () => _showErrorDialog(
               context,
               '关于',
