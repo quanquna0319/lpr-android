@@ -1,7 +1,7 @@
 # 验证报告
 
 日期：2026-12-03  
-项目：一体机配置工具 Android 1.1.2（含局域网搜索与白名单传输兼容修复）  
+项目：一体机配置工具 Android 1.1.3（含局域网搜索、白名单传输兼容与 VZ_C 9.1.3 新固件协议修复）  
 包名：`com.lpr.fieldconfig`（Release）/ `com.lpr.fieldconfig.debug`（Debug）
 
 ## 结论
@@ -14,6 +14,12 @@
 
 1.1.2 继续修复现场回传的 `设备响应缺少有效字段：active_id`：固件 `tcp_rx_app` 的登录挑战模板里 `active_id` 是数字（`{"active_id":0,...}`），旧代码按字符串读取必然失败；同时固件鉴权级别包含“none encrypt”，设备可能只回状态码、不下发 `signature`。1.1.2 兼容数字与字符串两种 `active_id`、兼容字段位于顶层或 `body` 内、无挑战时跳过认证直接进入业务请求（读写结果与回读仍是唯一成功依据），并在错误里附带原始响应片段。**1.1.2 尚未经真实相机复测，现场结论仍以用户回传为准。**
 
+1.1.3 按用户提供的正确型号固件 `VZ_C_9.1.3.2021111502.bin`（32,915,792 B，SHA-256 `367ffd48…`）重新取证，修复现场回传的 `私有BUS通道:无法连接设备私有BUS；网页通道:无法连接设备网；接口无响应(替换白名单)，该型号可能未启用/dbopr.php`：
+
+- 固件证据（`extracted/a/exec/app_entry_linux` 反汇编，VA）：`TcpProtoSession::ProcSessionReq` @0x299600 的命令分派表 @0x6582c0 只按顶层 `cmd`/`id` 分派，`white_list_operator` → handler 0x29c0f4；整个二进制对 `module`/`block_flag`/`BUS_WHITE_LIST_REQUEST` 0 命中，说明新固件 BUS 帧与旧 DLL 帧不同。`CheckUserKey` @0x29605c 调用 `HmacSha1ToBase64(key=auth+0x48 encrypt_key, message=auth+0x18 signature)`，默认 encrypt_key `123456789` @0x296cec，推翻此前“HMAC 用户名/签名”假设。`DboprHdl` @0x2c67d4 调 DP 写白名单但硬编码 5 秒超时且失败不写任何响应体，解释网页通道空响应。
+- 修复：BUS 白名单客户端新增 `BusWhitelistSchema { AUTO, NEW, LEGACY }`，AUTO 先按新固件顶层 `cmd`/`operator_type` 帧读写，收到明确 state≠200 或静默读超时才回退旧帧；写操作在协议明确拒绝前不会重复下发。`start_login` 下发的 `signature` 用 `HMAC-SHA1(encrypt_key, signature)` 鉴权，失败再试老式 HMAC20。`FirmwareHttpWhitelistClient` 主写操作符改为固件中已确认的 `replace_white_list`/`delete_white_list`，HTTP 200 空 body 明确报“固件不返回结构化错误”，不误判为成功；read/call 超时放宽到 7/12 秒，超时缓存从 5 分钟缩短为 30 秒。UI 错误卡片按通道拆分，分类显示连接/超时/协议拒绝/接口不支持并保留原始诊断。
+- 边界：新固件的私有 BUS 监听端口在二进制里没有字面量证据，仍沿用可配置的默认 8131；**1.1.3 尚未经真实相机复测**，现场结论仍以用户回传为准。
+
 ## 构建与静态检查
 
 执行：
@@ -24,8 +30,8 @@ ANDROID_HOME=/vol1/1000/deepseek/破甲/toolchain/android-sdk ./scripts/verify.s
 
 结果：**通过**。
 
-- `testDebugUnitTest`：87 个测试，0 失败，0 错误，0 跳过（1.1.1 新增/改写 4 项：BUS 响应 id 容错、`state_code` 兼容、`dbopr.php` 超时缓存后快速回退、`replaceAll` 异常分类；1.1.2 新增 2 项：数字 `active_id` 兼容、无挑战时跳过认证）。
-- `lintDebug`：0 errors，48 warnings。
+- `testDebugUnitTest`：102 个测试，0 失败，0 错误，0 跳过（1.1.3 新增 `VzBusWhitelistNewFirmwareTest` 9 项与 FirmwareHttpWhitelistClient 扩展 6 项；旧 BUS 集成测试显式锁定 LEGACY 帧；1.1.2 新增 2 项：数字 `active_id` 兼容、无挑战时跳过认证；1.1.1 新增/改写 4 项）。
+- `lintDebug`：0 errors，33 warnings。
 - `assembleDebug`：通过。
 - `assembleRelease`：通过。
 - Release APK 签名校验：通过，APK Signature Scheme v2，1 个签名者。
@@ -41,21 +47,23 @@ ANDROID_HOME=/vol1/1000/deepseek/破甲/toolchain/android-sdk ./scripts/verify.s
 | VzHttpClientTest | 17 |
 | VzLoginEncoderTest | 5 |
 | VzPrivateWhitelistClientIntegrationTest | 19 |
-| FirmwareHttpWhitelistClientTest | 6 |
+| VzBusWhitelistNewFirmwareTest | 9 |
+| FirmwareHttpWhitelistClientTest | 12 |
 | ValidatorsTest | 6 |
 | LanDiscoveryTest | 8 |
-| **合计** | **87** |
+| **合计** | **102** |
 
 ## APK 信息
 
 | 文件 | 大小 | SHA-256 |
 |---|---:|---|
+| `一体机配置工具-Android-1.1.3-debug.apk` | 23,229,535 bytes | `6a3a2dea8df72d2f27d31c8f2d19709d1cd595552338610c86c2cca4fa66e55d` |
 | `一体机配置工具-Android-1.1.2-debug.apk` | 23,190,527 bytes | `c861fa350a9bdb66ddb798e4fa798212eb47ffb4fd5d643fe6177672c9bf9d1a` |
 | `一体机配置工具-Android-1.1.1-debug.apk` | 23,190,523 bytes | `cc41652cd6c9bfe79f26f20e15ffa1dbe182bd69b5b8b715b196b64301b51e76` |
 | `一体机配置工具-Android-1.1.1.apk` | 15,975,992 bytes | `eaf6c8e710d80089d8958d27fd13a0a321adb8fc016239a98615bc906292f842` |
 
-- versionName：Release `1.1.2` / Debug `1.1.2-debug`
-- versionCode：`4`
+- versionName：Release `1.1.3` / Debug `1.1.3-debug`
+- versionCode：`5`
 - v1.1.0 的 APK 仍保留在 GitHub Release `v1.1.0` 与 `deliverables/一体机配置工具-Android-1.1.0.apk`。
 - minSdk：`26`（Android 8.0）
 - targetSdk / compileSdk：`35`
@@ -76,9 +84,9 @@ ANDROID_HOME=/vol1/1000/deepseek/破甲/toolchain/android-sdk ./scripts/verify.s
 
 - HTTP 登录：`/vb.htm?gethwinfo` 与 `/login.php`，使用源 SDK 等价的 AES-128-CTR 登录编码；硬件信息识别同时支持固件真实格式 `OK gethwinfo=...` 与旧 mock `OK=...`。
 - 网页白名单（固件证据，首选）：`POST /dbopr.php`，JSON `cmd=white_list_operator`、`id=999999`、`operator_type` = `select_count_by_plate`/`select_fuzzy`/`replace_white_list`/`delete_white_list`，字段 `plate`/`start_pos`/`select_count`/`white_list_rec`/`plates`，`state_code=200` 为成功。写入后均回读验证。
-- 私有 BUS（反汇编证据，回退）：原始 TCP，默认端口 `8131`；帧格式为 `56 5a 00 00` + 32 位大端 payload 长度 + JSON，最大 payload `0x7D000`。
-- 登录握手：`start_login` → `login_authentication`；认证值使用复原的自定义哈希算法生成。
-- 白名单命令：`get_white_list_count`、`select_white_list`、`replace_white_list`、`delete_white_list`。
+- 私有 BUS（反汇编证据，回退）：原始 TCP，默认端口 `8131`；帧格式为 `56 5a 00 00` + 32 位大端 payload 长度 + JSON，最大 payload `0x7D000`。1.1.3 起同时支持 VZ_C 9.1.3 新固件的顶层 `cmd`/`operator_type` 帧（无 `module`/`body`），默认 AUTO 自动识别。
+- 登录握手：`start_login` → `login_authentication`；1.1.3 新固件认证值为 `Base64(HMAC-SHA1(key=encrypt_key, message=signature))`（encrypt_key 默认 `123456789`），并保留旧式 HMAC20 回退。
+- 白名单命令：旧帧 `get_white_list_count`/`select_white_list`/`replace_white_list`/`delete_white_list`；新固件顶层帧 `update_or_add`/`delete`/`select_count`/`select_fuzzy`（`replace_white_list`/`delete_white_list` 作为网页 DP 路径操作符）。
 - 写入安全：单条写入先读取当前相机列表并合并；完整替换需二次确认；写入后回读一致才标记“已与相机同步”。
 - 删除安全：删除后回读，确认目标车牌消失且其他车牌保持不变；失败时保留本机记录。
 - 并发安全：本机白名单编辑与相机同步通过进程内 Mutex 串行化，同步期间锁定本机修改。

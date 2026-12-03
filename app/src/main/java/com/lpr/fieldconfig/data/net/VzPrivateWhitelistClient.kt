@@ -1,7 +1,7 @@
 package com.lpr.fieldconfig.data.net
 
-import com.lpr.fieldconfig.data.discovery.isHardwareInfoOk
 import com.lpr.fieldconfig.data.Device
+import com.lpr.fieldconfig.data.discovery.isHardwareInfoOk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -34,14 +34,21 @@ import java.io.DataOutputStream
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
+import java.util.Base64
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+
+/** Selects the private-BUS whitelist wire schema. AUTO falls back only on an explicit rejection or a silent read timeout. */
+enum class BusWhitelistSchema { AUTO, NEW, LEGACY }
 
 /** One camera whitelist row with the exact private-BUS field types. */
 data class CameraWhitelistRecord(
@@ -154,6 +161,9 @@ class VzPrivateWhitelistClient(
         .readTimeout(12, TimeUnit.SECONDS)
         .build(),
     cookieJar: CookieJar = InMemoryCookieJar(),
+    private val schema: BusWhitelistSchema = BusWhitelistSchema.AUTO,
+    private val busConnectTimeoutMs: Int = 10_000,
+    private val busReadTimeoutMs: Int = 12_000,
 ) : WhitelistClient {
     private val client = baseClient.newBuilder()
         .cookieJar(cookieJar)
@@ -162,26 +172,39 @@ class VzPrivateWhitelistClient(
         .build()
     private val formMediaType = "application/x-www-form-urlencoded".toMediaType()
 
+    init {
+        require(busConnectTimeoutMs > 0 && busReadTimeoutMs > 0) { "BUS timeouts must be positive" }
+    }
+
     override suspend fun readAll(device: Device, credentials: VzCredentials): VzResult<List<CameraWhitelistRecord>> =
-        withSession(device, credentials) { session -> readAll(session) }
+        withSession(device, credentials) { attempt -> readAll(attempt) }
 
     /** Replaces the complete camera list. Callers must confirm this destructive operation. */
     override suspend fun replaceAll(
         device: Device,
         credentials: VzCredentials,
         records: List<CameraWhitelistRecord>,
-    ): VzResult<Unit> = withSession(device, credentials) { session ->
+    ): VzResult<Unit> = withSession(device, credentials, destructive = true) { attempt ->
         requireUniquePlates(records)
-        val request = buildJsonObject {
-            put("type", "replace_white_list")
-            put("id", 1321)
-            put("module", WHITELIST_MODULE)
-            put("body", buildJsonObject {
+        val request = when (attempt.schema) {
+            BusWhitelistSchema.LEGACY -> buildJsonObject {
+                put("type", "replace_white_list")
+                put("id", 1321)
+                put("module", WHITELIST_MODULE)
+                put("body", buildJsonObject {
+                    put("dldb_rec", buildJsonArray { records.forEach { add(it.toJsonObject()) } })
+                })
+            }
+            else -> buildJsonObject {
+                put("cmd", WHITELIST_OPERATION)
+                put("id", "1321")
+                put("operator_type", "update_or_add")
                 put("dldb_rec", buildJsonArray { records.forEach { add(it.toJsonObject()) } })
-            })
+            }
         }
-        session.request(request, "type", 1321, requireState = true)
-        val readback = readAll(session)
+        attempt.markWriteAttempted()
+        attempt.session.request(request, "1321", attempt.schema, requireState = true)
+        val readback = readAll(attempt)
         if (!sameRecords(records, readback)) {
             throw ProtocolException("白名单已发送，但设备回读与提交内容不一致")
         }
@@ -191,23 +214,37 @@ class VzPrivateWhitelistClient(
         device: Device,
         credentials: VzCredentials,
         plates: List<String>,
-    ): VzResult<Unit> = withSession(device, credentials) { session ->
+    ): VzResult<Unit> = withSession(device, credentials, destructive = true) { attempt ->
         val normalized = plates.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.canonicalPlate() }
         if (normalized.isEmpty()) return@withSession
         val requestedPlates = normalized.map { it.canonicalPlate() }.toSet()
-        val before = readAll(session)
+        val before = readAll(attempt)
         val deletedBefore = before.count { it.plate.canonicalPlate() in requestedPlates }
-        val request = buildJsonObject {
-            put("type", "delete_white_list")
-            put("id", 1321)
-            put("module", WHITELIST_MODULE)
-            put("body", buildJsonObject {
-                put("plates", JsonArray(normalized.map { JsonPrimitive(it) }))
-            })
+        val request = when (attempt.schema) {
+            BusWhitelistSchema.LEGACY -> buildJsonObject {
+                put("type", "delete_white_list")
+                put("id", 1321)
+                put("module", WHITELIST_MODULE)
+                put("body", buildJsonObject {
+                    put("plates", JsonArray(normalized.map { JsonPrimitive(it) }))
+                })
+            }
+            else -> buildJsonObject {
+                put("cmd", WHITELIST_OPERATION)
+                put("id", "1321")
+                put("operator_type", "delete")
+                put("plate", JsonArray(normalized.map { JsonPrimitive(it) }))
+            }
         }
-        val response = session.request(request, "type", 1321, requireState = true)
+        attempt.markWriteAttempted()
+        val response = attempt.session.request(
+            request,
+            "1321",
+            attempt.schema,
+            requireState = attempt.schema == BusWhitelistSchema.LEGACY,
+        )
         validateDeletedCount(response, deletedBefore)
-        val after = readAll(session)
+        val after = readAll(attempt)
         if (after.any { it.plate.canonicalPlate() in requestedPlates }) {
             throw ProtocolException("删除请求已发送，但设备回读仍包含指定车牌")
         }
@@ -220,29 +257,75 @@ class VzPrivateWhitelistClient(
     private suspend fun <T> withSession(
         device: Device,
         credentials: VzCredentials,
-        block: suspend (BusSession) -> T,
-    ): VzResult<T> = withContext<VzResult<T>>(Dispatchers.IO) {
-        var session: BusSession? = null
-        try {
-            val base = baseUrl(device)
-            val host = validatedHost(base)
-            httpLogin(base, credentials)
-            session = BusSession(host, device.busPort)
-            startLogin(session, credentials.username)
-            VzResult.Confirmed(block(session))
-        } catch (error: CancellationException) {
-            throw error
+        destructive: Boolean = false,
+        block: suspend (BusAttempt) -> T,
+    ): VzResult<T> = withContext(Dispatchers.IO) {
+        val base = try {
+            baseUrl(device)
         } catch (error: ProtocolException) {
-            VzResult.Failed(error.message ?: "设备白名单协议响应无效")
-        } catch (_: IOException) {
-            VzResult.Failed("无法连接设备私有 BUS，请检查地址、端口和网络")
-        } catch (_: IllegalArgumentException) {
-            VzResult.Failed("设备白名单数据格式无效")
-        } catch (_: Exception) {
-            VzResult.Failed("设备白名单响应格式无法识别")
-        } finally {
-            session?.close()
+            return@withContext VzResult.Failed(error.message ?: "设备地址无效")
         }
+        val host = try {
+            validatedHost(base)
+        } catch (error: ProtocolException) {
+            return@withContext VzResult.Failed(error.message ?: "设备地址不在私有网络")
+        }
+        val modes = when (schema) {
+            BusWhitelistSchema.AUTO -> listOf(BusWhitelistSchema.NEW, BusWhitelistSchema.LEGACY)
+            BusWhitelistSchema.NEW -> listOf(BusWhitelistSchema.NEW)
+            BusWhitelistSchema.LEGACY -> listOf(BusWhitelistSchema.LEGACY)
+        }
+        var autoFailure: String? = null
+
+        modes.forEach { mode ->
+            var attempt: BusAttempt? = null
+            var session: BusSession? = null
+            try {
+                httpLogin(base, credentials)
+                session = BusSession(host, device.busPort, busConnectTimeoutMs, busReadTimeoutMs)
+                attempt = BusAttempt(session, mode)
+                authenticate(attempt, credentials.username)
+                return@withContext VzResult.Confirmed(block(attempt))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: SchemaRejectedException) {
+                val detail = error.message ?: "设备明确拒绝了当前白名单协议"
+                if (schema == BusWhitelistSchema.AUTO && mode == BusWhitelistSchema.NEW && attempt?.writeAttempted != true) {
+                    autoFailure = detail
+                    return@forEach
+                }
+                if (schema == BusWhitelistSchema.AUTO && mode == BusWhitelistSchema.NEW) {
+                    return@withContext VzResult.Failed("新固件写入已被明确拒绝，停止 AUTO 回退以避免重复应用：$detail")
+                }
+                return@withContext VzResult.Failed(detail)
+            } catch (error: BusReadTimeoutException) {
+                val detail = error.message ?: "BUS 读取超时"
+                if (schema == BusWhitelistSchema.AUTO && mode == BusWhitelistSchema.NEW && attempt?.writeAttempted != true) {
+                    autoFailure = detail
+                    return@forEach
+                }
+                if (destructive && attempt?.writeAttempted == true) {
+                    return@withContext VzResult.Failed("写入后读取超时，已停止以避免重复应用：$detail")
+                }
+                return@withContext VzResult.Failed(detail)
+            } catch (error: ProtocolException) {
+                return@withContext VzResult.Failed(error.message ?: "设备白名单协议响应无效")
+            } catch (error: IOException) {
+                val detail = "${error.javaClass.simpleName}: ${error.message ?: "无消息"}"
+                return@withContext VzResult.Failed("设备私有 BUS I/O 失败：$detail")
+            } catch (error: IllegalArgumentException) {
+                return@withContext VzResult.Failed("设备白名单数据格式无效：${error.message ?: "无消息"}")
+            } catch (error: Exception) {
+                val detail = "${error.javaClass.simpleName}: ${error.message ?: "无消息"}"
+                return@withContext VzResult.Failed("设备白名单响应格式无法识别：$detail")
+            } finally {
+                session?.close()
+            }
+        }
+        VzResult.Failed(
+            "新固件白名单协议不可用：${autoFailure ?: "未知原因"}；旧协议尝试也未成功" +
+                if (destructive) "（未确认写入，未重复发送）" else "",
+        )
     }
 
     private suspend fun httpLogin(base: HttpUrl, credentials: VzCredentials) {
@@ -272,51 +355,114 @@ class VzPrivateWhitelistClient(
         }
     }
 
-    private suspend fun startLogin(session: BusSession, username: String) {
-        val start = buildJsonObject {
+    private suspend fun authenticate(attempt: BusAttempt, username: String) {
+        val session = attempt.session
+        val legacy = attempt.schema == BusWhitelistSchema.LEGACY
+        val startRequest = buildJsonObject {
             put("cmd", "start_login")
-            put("id", 12345)
-            put("module", "TCP_BUS_REQUEST")
-            put("block_flag", 1)
+            put("id", JsonPrimitive(if (legacy) "12345" else "12345"))
+            if (legacy) {
+                put("module", "TCP_BUS_REQUEST")
+                put("block_flag", 1)
+            }
         }
-        val startResponse = session.request(start, "cmd", 12345, requireState = true)
-        val challenge = startResponse.loginChallenge()
-        val signature = challenge.signature
+        val startResponse = session.request(startRequest, "12345", attempt.schema, requireState = true)
+        var signature = startResponse.loginChallenge().signature
+        var signatureFromGetEms = false
+
+        if (signature.isNullOrBlank() && !legacy) {
+            try {
+                val emsRequest = buildJsonObject {
+                    put("cmd", "get_ems")
+                    put("id", "132157")
+                }
+                val emsResponse = session.request(emsRequest, "132157", attempt.schema, requireState = true)
+                signature = emsResponse.loginChallenge().signature
+                signatureFromGetEms = !signature.isNullOrBlank()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: IOException) {
+                // Older firmware does not implement get_ems; keep the legacy HMAC20 path below.
+            } catch (_: Exception) {
+                // Malformed get_ems response is also treated as unsupported.
+            }
+        }
         if (signature.isNullOrBlank()) {
-            // 固件 tcp_rx_app 的鉴权级别包含 "none encrypt"（见字符串表 LoginAuth/none encrypt），
-            // 此时 start_login 只回状态码、不下发挑战。直接进入业务请求，由设备自行决定是否拒绝；
-            // 读取结果和写后回读仍然是唯一的成功依据。
+            // No firmware in this branch publishes a challenge; there is nothing to authenticate against.
             return
         }
-        if (challenge.activeId.isNullOrBlank()) {
-            throw ProtocolException("设备登录挑战缺少 active_id：${startResponse.diagnostic()}")
-        }
 
-        val authentication = buildJsonObject {
+        val newAuthentication = newFirmwareAuthentication(signature)
+        val legacyAuthentication = VzHash.loginAuth(username, signature)
+        val newRequest = buildJsonObject {
             put("cmd", "login_authentication")
             put("id", "132156")
-            put("module", "TCP_BUS_REQUEST")
-            put("block_flag", 1)
-            put("authentication", VzHash.loginAuth(username, signature))
-            put("encrypt_method", 12345)
+            if (!legacy) {
+                put("authentication", newAuthentication)
+            } else {
+                put("module", "TCP_BUS_REQUEST")
+                put("block_flag", 1)
+                put("authentication", legacyAuthentication)
+                put("encrypt_method", 12345)
+            }
         }
         try {
-            session.request(authentication, "cmd", "132156", requireState = true)
+            session.request(newRequest, "132156", attempt.schema, requireState = true)
+            return
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: SchemaRejectedException) {
+            // request() maps every non-200 state under NEW to SchemaRejectedException, including
+            // an authentication rejection. Only authentication has a second defined HMAC path;
+            // a business-level rejection still propagates to the AUTO schema fallback.
+            if (legacy || signatureFromGetEms) throw error
+        } catch (error: ProtocolException) {
+            if (legacy || signatureFromGetEms) {
+                // The primary path is the only defined path when the signature came from get_ems.
+                throw ProtocolException("设备登录鉴权被拒绝：${error.message}")
+            }
+        }
+
+        // Some firmware publishes a signature from start_login but still expects the legacy HMAC20 login.
+        val fallbackRequest = buildJsonObject {
+            put("cmd", "login_authentication")
+            put("id", "132156")
+            put("authentication", legacyAuthentication)
+        }
+        try {
+            session.request(fallbackRequest, "132156", attempt.schema, requireState = true)
         } catch (error: ProtocolException) {
             throw ProtocolException("设备登录鉴权被拒绝：${error.message}")
         }
+        return
     }
 
-    private suspend fun readAll(session: BusSession): List<CameraWhitelistRecord> {
+    /**
+     * Firmware evidence (p-auth2 VA-level check): CheckUserKey @VA 0x29605c passes
+     * authManager+0x48 (encrypt_key/user_key) as the HMAC key and authManager+0x18
+     * (signature published by GetEncryptInfoJson @VA 0x29614c) as the message to
+     * HmacSha1ToBase64 @VA 0x4b599c. Default encrypt_key is "123456789" @VA 0x296cec;
+     * "12345678-87654321" is the default device_sn/prime-key seed at +0x30, not the
+     * HMAC key. This helper is the single place to adjust if that evidence changes.
+     */
+    private fun newFirmwareAuthentication(signature: String): String {
+        val mac = Mac.getInstance("HmacSHA1")
+        mac.init(SecretKeySpec(ENCRYPT_KEY.toByteArray(Charsets.UTF_8), "HmacSHA1"))
+        return Base64.getEncoder().encodeToString(mac.doFinal(signature.toByteArray(Charsets.UTF_8)))
+    }
+
+    private suspend fun readAll(attempt: BusAttempt): List<CameraWhitelistRecord> =
+        if (attempt.schema == BusWhitelistSchema.LEGACY) readAllLegacy(attempt.session) else readAllNew(attempt.session)
+
+    private suspend fun readAllLegacy(session: BusSession): List<CameraWhitelistRecord> {
         val countRequest = buildJsonObject {
             put("type", "get_white_list_count")
             put("id", 999999)
             put("module", WHITELIST_MODULE)
             put("body", buildJsonObject { put("plate", "") })
         }
-        val countResponse = session.request(countRequest, "type", 999999, requireState = true)
-        val countBody = countResponse.requiredObject("body")
-        val total = countBody.requiredInt("total_count")
+        val countResponse = session.request(countRequest, "999999", BusWhitelistSchema.LEGACY, requireState = true)
+        val total = countResponse.requiredObject("body").requiredInt("total_count")
         if (total < 0) throw ProtocolException("设备白名单数量无效")
 
         val records = mutableListOf<CameraWhitelistRecord>()
@@ -333,7 +479,7 @@ class VzPrivateWhitelistClient(
                     put("select_count", pageSize)
                 })
             }
-            val response = session.request(selectRequest, "type", 1321, requireState = true)
+            val response = session.request(selectRequest, "1321", BusWhitelistSchema.LEGACY, requireState = true)
             val body = response.requiredObject("body")
             val pageTotal = body.requiredInt("total_count")
             if (pageTotal != total) throw ProtocolException("读取期间设备白名单数量发生变化，请重试")
@@ -354,6 +500,48 @@ class VzPrivateWhitelistClient(
         return records
     }
 
+    /**
+     * New firmware: every field is top-level. The dispatcher echoes cmd/id/state_code, and the
+     * whitelist handler echoes operator_type. select_count does not read any request field.
+     */
+    private suspend fun readAllNew(session: BusSession): List<CameraWhitelistRecord> {
+        val countRequest = buildJsonObject {
+            put("cmd", WHITELIST_OPERATION)
+            put("id", "999999")
+            put("operator_type", "select_count")
+        }
+        val countResponse = session.request(countRequest, "999999", BusWhitelistSchema.NEW, requireState = true)
+        val total = countResponse.fieldInt("total_count") ?: throw ProtocolException("设备白名单数量字段无效")
+        if (total < 0) throw ProtocolException("设备白名单数量无效")
+
+        val records = mutableListOf<CameraWhitelistRecord>()
+        var start = 0
+        do {
+            val pageSize = if (total == 0) PAGE_SIZE else minOf(PAGE_SIZE, total - start)
+            val selectRequest = buildJsonObject {
+                put("cmd", WHITELIST_OPERATION)
+                put("id", "1321")
+                put("operator_type", "select_fuzzy")
+                put("plate", "")
+                put("start_pos", start)
+                put("select_count", pageSize)
+            }
+            val response = session.request(selectRequest, "1321", BusWhitelistSchema.NEW, requireState = true)
+            val pageTotal = response.fieldInt("total_count")
+            if (pageTotal != null && pageTotal != total) {
+                throw ProtocolException("读取期间设备白名单数量发生变化，请重试")
+            }
+            val rows = response.parseRecords(required = total > 0)
+            if (rows.size > pageSize) throw ProtocolException("设备返回的白名单分页大小超出请求")
+            if (rows.isEmpty() && total > 0) throw ProtocolException("设备白名单读取不完整")
+            records += rows
+            start += rows.size
+        } while (start < total)
+        if (records.size != total) throw ProtocolException("设备白名单读取不完整")
+        requireUniquePlates(records)
+        return records
+    }
+
     private fun sameRecords(expected: List<CameraWhitelistRecord>, actual: List<CameraWhitelistRecord>): Boolean {
         if (expected.size != actual.size) return false
         val actualByPlate = actual.associateBy { it.plate.canonicalPlate() }
@@ -368,12 +556,9 @@ class VzPrivateWhitelistClient(
         if (duplicates.isNotEmpty()) throw ProtocolException("白名单包含重复车牌：" + duplicates.sorted().joinToString("、"))
     }
 
+    /** `deleted` is absent on the new firmware; when present it must still match the pre-change snapshot. */
     private fun validateDeletedCount(response: JsonObject, expectedDeleted: Int) {
-        val bodyElement = response["body"] ?: return
-        val body = bodyElement as? JsonObject ?: throw ProtocolException("设备删除响应正文格式错误")
-        val deletedElement = body["deleted"] ?: return
-        val deleted = (deletedElement as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
-            ?: throw ProtocolException("设备删除响应 deleted 字段不是整数")
+        val deleted = response.fieldInt("deleted") ?: return
         if (deleted < 0) throw ProtocolException("设备删除响应 deleted 字段无效")
         if (deleted != expectedDeleted) {
             throw ProtocolException("设备删除响应 deleted 数量与删除前快照不一致")
@@ -411,9 +596,23 @@ class VzPrivateWhitelistClient(
         return host
     }
 
+    private class BusAttempt(
+        val session: BusSession,
+        val schema: BusWhitelistSchema,
+    ) {
+        var writeAttempted: Boolean = false
+            private set
+
+        fun markWriteAttempted() {
+            writeAttempted = true
+        }
+    }
+
     private inner class BusSession(
         host: String,
         port: Int,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
     ) : Closeable {
         private val socket: Socket
         private val input: DataInputStream
@@ -421,57 +620,63 @@ class VzPrivateWhitelistClient(
 
         init {
             socket = Socket()
-            socket.connect(InetSocketAddress(host, port), 10_000)
-            socket.soTimeout = 12_000
+            socket.connect(InetSocketAddress(host, port), connectTimeoutMs)
+            socket.soTimeout = readTimeoutMs
             input = DataInputStream(BufferedInputStream(socket.getInputStream()))
             output = DataOutputStream(socket.getOutputStream())
         }
 
         suspend fun request(
             payload: JsonObject,
-            matchKey: String,
             expectedId: Any,
+            schema: BusWhitelistSchema,
             requireState: Boolean,
         ): JsonObject {
             val bytes = payload.toString().toByteArray(Charsets.UTF_8)
             output.write(VzBusFrame.encode(bytes))
             output.flush()
-            val expectedModule = (payload["module"] as? JsonPrimitive)?.contentOrNull
-                ?: throw ProtocolException("设备请求缺少模块")
-            val expectedOperation = (payload[matchKey] as? JsonPrimitive)?.contentOrNull
-                ?: throw ProtocolException("设备请求缺少操作类型")
             repeat(8) {
                 val response = readFrame()
-                if (sameJsonScalar(response[matchKey], expectedOperation)) {
-                    val responseModule = response["module"]
-                    if (responseModule != null && !sameJsonScalar(responseModule, expectedModule)) {
-                        throw ProtocolException("设备响应模块不匹配")
-                    }
-                    // 部分固件不回显请求 id，而是填入自己的序列号。每个操作都是新建连接、单帧在途，
-                    // 操作类型和模块已经能唯一对上，因此 id 不一致只记录在诊断信息里，不判失败。
-                    if (requireState) {
-                        val statePrimitive = (response["state"] ?: response["state_code"]) as? JsonPrimitive
-                        val state = statePrimitive?.intOrNull
-                            ?: throw ProtocolException("设备响应缺少状态码")
-                        if (state != 200) {
-                            val observedId = (response["id"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-                            throw ProtocolException("设备拒绝了白名单请求（state=$state，请求 id=$expectedId，响应 id=$observedId）")
-                        }
-                    }
-                    return response
+                if (!matchesRequest(payload, response)) return@repeat
+                val state = response.responseState()
+                if (state != null && state != 200) {
+                    val observedId = response.fieldElement("id")?.primitiveText().orEmpty()
+                    val detail = "设备拒绝了白名单请求（state=$state，请求 id=$expectedId，响应 id=$observedId）"
+                    if (schema == BusWhitelistSchema.NEW) throw SchemaRejectedException(detail)
+                    throw ProtocolException(detail)
                 }
+                if (requireState && state == null) throw ProtocolException("设备响应缺少状态码")
+                // 部分固件不回显请求 id，而是填入自己的序列号。每个操作都是新建连接、单帧在途，
+                // 操作类型和 cmd 已经能唯一对上，因此 id 不一致只记录在诊断信息里，不判失败。
+                return response
             }
             throw ProtocolException("设备未返回匹配的白名单响应")
         }
 
+        private fun matchesRequest(request: JsonObject, response: JsonObject): Boolean {
+            val requestCmd = request.fieldElement("cmd")?.primitiveText()
+            if (requestCmd != null) {
+                if (!sameJsonScalar(response["cmd"], requestCmd)) return false
+                val requestOperation = request.fieldElement("operator_type")?.primitiveText()
+                val responseOperation = response.fieldElement("operator_type")?.primitiveText()
+                return requestOperation == null || responseOperation == null || requestOperation == responseOperation
+            }
+            val requestType = request.fieldElement("type")?.primitiveText()
+            return requestType != null && sameJsonScalar(response["type"], requestType)
+        }
+
         private fun readFrame(): JsonObject {
             val header = ByteArray(VzBusFrame.HEADER_SIZE)
-            input.readFully(header)
-            val length = VzBusFrame.payloadLength(header)
-            val payload = ByteArray(length)
-            input.readFully(payload)
-            val element = Json.parseToJsonElement(payload.toString(Charsets.UTF_8))
-            return element as? JsonObject ?: throw ProtocolException("设备 BUS 响应不是 JSON 对象")
+            try {
+                input.readFully(header)
+                val length = VzBusFrame.payloadLength(header)
+                val payload = ByteArray(length)
+                input.readFully(payload)
+                val element = Json.parseToJsonElement(payload.toString(Charsets.UTF_8))
+                return element as? JsonObject ?: throw ProtocolException("设备 BUS 响应不是 JSON 对象")
+            } catch (error: SocketTimeoutException) {
+                throw BusReadTimeoutException("BUS 读取超时（SocketTimeoutException: ${error.message ?: "Read timed out"}）")
+            }
         }
 
         override fun close() {
@@ -486,30 +691,69 @@ class VzPrivateWhitelistClient(
     private data class LoginChallenge(val activeId: String?, val signature: String?)
 
     /**
-     * 固件的 start_login 响应有两种形态：字段在顶层，或包在 body 里；active_id 是数字
-     * （模板见 tcp_rx_app @0x8bbe1：`{"active_id":0,...}`），不能当成字符串读。
+     * Legacy start_login responses may carry fields at the top level or under body; active_id
+     * can be numeric, so primitiveText reads both string and numeric primitives.
      */
-    private fun JsonObject.loginChallenge(): LoginChallenge {
-        val body = this["body"] as? JsonObject
-        return LoginChallenge(
-            activeId = scalarText("active_id") ?: body?.scalarText("active_id"),
-            signature = scalarText("signature") ?: body?.scalarText("signature"),
-        )
+    private fun JsonObject.loginChallenge(): LoginChallenge = LoginChallenge(
+        activeId = fieldElement("active_id")?.primitiveText(),
+        signature = fieldElement("signature")?.primitiveText(),
+    )
+
+    private fun JsonElement.primitiveText(): String? =
+        (this as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+
+    private fun JsonObject.fieldElement(key: String): JsonElement? =
+        this[key] ?: (this["body"] as? JsonObject)?.get(key)
+
+    private fun JsonObject.fieldInt(key: String): Int? {
+        val primitive = fieldElement(key) as? JsonPrimitive ?: return null
+        if (primitive.isString) return null
+        return primitive.intOrNull
     }
 
-    private fun JsonObject.scalarText(key: String): String? {
-        val primitive = this[key] as? JsonPrimitive ?: return null
-        return primitive.contentOrNull?.takeIf { it.isNotBlank() }
-    }
+    private fun JsonObject.responseState(): Int? = fieldInt("state") ?: fieldInt("state_code")
 
-    private fun JsonObject.diagnostic(): String = toString().take(DIAGNOSTIC_LIMIT)
-
-    private fun JsonObject.requiredString(key: String): String {
-        val value = this[key] as? JsonPrimitive
-        if (value == null || !value.isString || value.content.isBlank()) {
-            throw ProtocolException("设备响应缺少有效字段：$key")
+    /** Accepts an array of objects, a JSON string containing an array, or a double-encoded JSON string. */
+    private fun JsonObject.parseRecords(required: Boolean): List<CameraWhitelistRecord> {
+        val element = fieldElement("dldb_rec")
+        if (element == null) {
+            if (required) throw ProtocolException("设备白名单响应缺少 dldb_rec")
+            return emptyList()
         }
-        return value.content
+        val array = when (element) {
+            is JsonArray -> element
+            is JsonPrimitive -> parseJsonLike(element.content) as? JsonArray
+                ?: throw ProtocolException("设备白名单列表格式错误")
+            else -> throw ProtocolException("设备白名单列表格式错误")
+        }
+        return array.map { row ->
+            val value = when (row) {
+                is JsonObject -> row
+                is JsonPrimitive -> parseJsonLike(row.content) as? JsonObject
+                    ?: throw ProtocolException("设备白名单记录格式错误")
+                else -> throw ProtocolException("设备白名单记录格式错误")
+            }
+            CameraWhitelistRecord.fromJsonObject(value)
+        }
+    }
+
+    private fun parseJsonLike(text: String): JsonElement {
+        val first = try {
+            Json.parseToJsonElement(text)
+        } catch (_: Exception) {
+            throw ProtocolException("设备白名单响应包含无效 JSON 字符串")
+        }
+        if (first is JsonPrimitive && first.isString) {
+            val inner = first.content
+            if (inner.startsWith("{") || inner.startsWith("[")) {
+                return try {
+                    Json.parseToJsonElement(inner)
+                } catch (_: Exception) {
+                    throw ProtocolException("设备白名单响应包含无效 JSON 字符串")
+                }
+            }
+        }
+        return first
     }
 
     private fun JsonObject.requiredInt(key: String): Int {
@@ -541,10 +785,15 @@ class VzPrivateWhitelistClient(
     private companion object {
         const val PAGE_SIZE = 100
         const val WHITELIST_MODULE = "BUS_WHITE_LIST_REQUEST"
-        const val DIAGNOSTIC_LIMIT = 320
+        const val WHITELIST_OPERATION = "white_list_operator"
+        const val ENCRYPT_KEY = "123456789"
         val IPV4_PATTERN = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$")
     }
 }
 
+private class BusReadTimeoutException(message: String) : IOException(message)
 
-internal class ProtocolException(message: String) : IOException(message)
+/** A well-formed NEW-schema response with a non-success state; safe to retry LEGACY when no write was attempted. */
+private class SchemaRejectedException(message: String) : ProtocolException(message)
+
+internal open class ProtocolException(message: String) : IOException(message)

@@ -48,4 +48,20 @@
     <string name="lan_discovery_manual_fallback">返回设备页手动添加</string>
     <string name="lan_discovery_firmware">固件 %1$s</string>
     <string name="lan_discovery_serial">SN %1$s</string>
+
+    <!-- 白名单同步失败：区分原因、给出下一步，保留原始诊断供现场回报 -->
+    <string name="whitelist_sync_error_headline">与相机通信未完成，操作结果未被确认</string>
+    <string name="sync_error_kind_connection">连接失败</string>
+    <string name="sync_error_kind_timeout">读取超时</string>
+    <string name="sync_error_kind_protocol">协议被拒绝</string>
+    <string name="sync_error_kind_endpoint">接口不支持</string>
+    <string name="sync_error_kind_unknown">失败原因未确认</string>
+    <string name="sync_error_next_connection">请检查设备地址、端口与手机所在网络，然后重试。</string>
+    <string name="sync_error_next_timeout">设备已连通但未在时限内回应，可能正忙；请重试，仍失败时改用设备网页。</string>
+    <string name="sync_error_next_protocol">设备收到请求但拒绝了操作；请核对固件版本，并用设备网页确认该操作是否可用。</string>
+    <string name="sync_error_next_endpoint">该固件可能没有提供此白名单接口；请记录固件版本并改用设备网页操作。</string>
+    <string name="sync_error_next_unknown">请保留下方诊断信息并重试，或改用设备网页操作。</string>
+    <string name="sync_error_show_raw">展开原始诊断</string>
+    <string name="sync_error_hide_raw">收起原始诊断</string>
+    <string name="sync_error_raw_label">原始诊断</string>
 </resources>

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.OpenInNew
@@ -54,9 +55,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.lpr.fieldconfig.R
 import com.lpr.fieldconfig.data.Device
 import com.lpr.fieldconfig.data.WhitelistCsv
 import com.lpr.fieldconfig.data.WhitelistEntry
@@ -444,7 +447,7 @@ fun WhitelistScreen(
             }
             error?.let {
                 Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    InlineError(message = it, onRetry = { error = null })
+                    SyncErrorCard(rawMessage = it, onRetry = { error = null })
                 }
             }
             when {
@@ -536,7 +539,7 @@ fun WhitelistScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("将用相机中的完整列表更新“${device.name}”的本机白名单。尚未写入相机的本机修改会被覆盖。")
                         if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        dialogError?.let { InlineError(it) }
+                        dialogError?.let { SyncErrorCard(rawMessage = it) }
                     }
                 },
                 confirmButton = {
@@ -574,7 +577,7 @@ fun WhitelistScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("将把“${device.name}”的 $localCount 条本机白名单写入相机，并删除相机中不在本机列表里的车牌。写入后会回读验证；此操作不可仅靠取消本机记录来撤销。")
                         if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        dialogError?.let { InlineError(it) }
+                        dialogError?.let { SyncErrorCard(rawMessage = it) }
                     }
                 },
                 confirmButton = {
@@ -611,7 +614,7 @@ fun WhitelistScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("将先读取相机当前列表，合并车牌 ${target.plate} 后完整回写并验证。其他相机车牌会保留。")
                     if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    dialogError?.let { InlineError(it) }
+                    dialogError?.let { SyncErrorCard(rawMessage = it) }
                 }
             },
             confirmButton = {
@@ -660,7 +663,7 @@ fun WhitelistScreen(
                         },
                     )
                     if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    dialogError?.let { InlineError(it) }
+                    dialogError?.let { SyncErrorCard(rawMessage = it) }
                 }
             },
             confirmButton = {
@@ -930,3 +933,119 @@ private fun SwitchRow(
 
 private fun formatWhitelistDate(epochMillis: Long): String =
     Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).toLocalDate().format(WhitelistDateFormatter)
+
+private enum class SyncErrorKind(
+    val labelRes: Int,
+    val nextStepRes: Int,
+) {
+    CONNECTION(R.string.sync_error_kind_connection, R.string.sync_error_next_connection),
+    READ_TIMEOUT(R.string.sync_error_kind_timeout, R.string.sync_error_next_timeout),
+    PROTOCOL_REJECTED(R.string.sync_error_kind_protocol, R.string.sync_error_next_protocol),
+    ENDPOINT_UNSUPPORTED(R.string.sync_error_kind_endpoint, R.string.sync_error_next_endpoint),
+    UNKNOWN(R.string.sync_error_kind_unknown, R.string.sync_error_next_unknown),
+}
+
+private data class SyncChannelFailure(
+    val channel: String,
+    val kind: SyncErrorKind,
+    val detail: String,
+)
+
+/**
+ * 传输层会把各通道的原因拼成一条文本；这里拆成按通道的说明，原始文本始终保留，
+ * 便于现场工程师原样回报。分类只用于首行摘要和可执行的下一步。
+ */
+private fun parseSyncFailure(raw: String): List<SyncChannelFailure> {
+    val segments = raw.split('；', ';').map { it.trim() }.filter { it.isNotBlank() }
+    if (segments.isEmpty()) return listOf(SyncChannelFailure("", classifySyncFailure(raw), raw))
+    return segments.map { segment ->
+        val separator = segment.indexOf(':').takeIf { it >= 0 } ?: segment.indexOf('：')
+        val hasChannel = separator > 0
+        val channel = if (hasChannel) segment.substring(0, separator).trim() else ""
+        val detail = if (hasChannel) segment.substring(separator + 1).trim() else segment
+        SyncChannelFailure(channel, classifySyncFailure(detail), detail)
+    }
+}
+
+private fun classifySyncFailure(detail: String): SyncErrorKind {
+    val text = detail.lowercase(Locale.ROOT)
+    return when {
+        text.contains("超时") || text.contains("timeout") || text.contains("read timed out") ->
+            SyncErrorKind.READ_TIMEOUT
+        text.contains("未启用") || text.contains("不支持") || text.contains("dbopr") ||
+            text.contains("404") || text.contains("接口无响应") || text.contains("no such") ->
+            SyncErrorKind.ENDPOINT_UNSUPPORTED
+        text.contains("拒绝") || text.contains("响应与请求不一致") || text.contains("格式无法识别") ||
+            text.contains("协议") || text.contains("rejected") || text.contains("denied") ->
+            SyncErrorKind.PROTOCOL_REJECTED
+        text.contains("无法连接") || text.contains("连接失败") || text.contains("网络") ||
+            text.contains("端口") || text.contains("无法解析") || text.contains("unknownhost") ||
+            text.contains("connectexception") -> SyncErrorKind.CONNECTION
+        else -> SyncErrorKind.UNKNOWN
+    }
+}
+
+@Composable
+private fun SyncErrorCard(
+    rawMessage: String,
+    onRetry: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val failures = remember(rawMessage) { parseSyncFailure(rawMessage) }
+    val headlineKind = failures.first().kind
+    var showRaw by remember(rawMessage) { mutableStateOf(false) }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    Icons.Outlined.ErrorOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Text(
+                    stringResource(R.string.whitelist_sync_error_headline),
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Text(
+                stringResource(headlineKind.labelRes) + "：" + stringResource(headlineKind.nextStepRes),
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            failures.forEach { failure ->
+                val kindLabel = stringResource(failure.kind.labelRes)
+                Text(
+                    text = buildString {
+                        if (failure.channel.isNotBlank()) append(failure.channel).append("：")
+                        append(kindLabel)
+                        if (failure.detail.isNotBlank()) append(" · ").append(failure.detail)
+                    },
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            TextButton(onClick = { showRaw = !showRaw }) {
+                Text(stringResource(if (showRaw) R.string.sync_error_hide_raw else R.string.sync_error_show_raw))
+            }
+            if (showRaw) {
+                Text(
+                    stringResource(R.string.sync_error_raw_label) + "：" + rawMessage,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (onRetry != null) TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+        }
+    }
+}

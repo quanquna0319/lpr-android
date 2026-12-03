@@ -19,6 +19,7 @@
 - GitHub Release（含 APK/源码/校验和）：https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.0
 - 源码仓库：https://github.com/quanquna0319/lpr-android
 - GitHub Actions：每次推送到 main 自动构建并上传 APK artifact；工作流见 `.github/workflows/build-apk.yml`。
+- 1.1.3 现场修复版（VZ_C 9.1.3 新固件白名单协议）见 [Release v1.1.3](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.3)：`lpr-android-1.1.3-debug.apk`。本次按用户提供的正确型号固件 `VZ_C_9.1.3.2021111502.bin` 重新取证：白名单 BUS 顶层帧（无 `module`/`body`）、`start_login` 下发的 `signature` 用 `HMAC-SHA1(key=encrypt_key, message=signature)` 鉴权、`/dbopr.php` 失败时返回 HTTP 200 空 body。客户端新增 NEW/LEGACY 双帧自动识别，默认 AUTO，写操作在协议被明确拒绝前不重复下发。
 - 1.1.2 现场修复版（BUS 登录挑战兼容）见 [Release v1.1.2](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.2)：`lpr-android-1.1.2-debug.apk`（SHA-256 `c861fa35…`）。
 - 1.1.1 现场修复版（含白名单传输兼容修复）见 [Release v1.1.1](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.1)：`lpr-android-1.1.1-debug.apk`（侧载用 Debug 包，SHA-256 `cc41652c…`，与 `一体机配置工具-Android-1.1.1-debug.apk` 同一文件）。APK 二进制不提交进仓库，校验值见 `deliverables/SHA256SUMS.txt`。
 
@@ -51,7 +52,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ## 重要边界
 
 - 未实现原厂自动发现：源码仅证明 UDP 组播地址 `228.5.6.1` / `228.5.6.2`、端口 `22100`，探测报文内容尚未确认。相机固件进一步证明固件内部存在硬件信息组播实现，但报文字段仍未复原。现用局域网 HTTP 指纹扫描确认设备，被动组播监听仅作线索，绝不发送伪造探测报文。
-- 白名单写入优先使用固件中已确认的网页 `dbopr.php` 命令，失败时回退到 DLL 反汇编得到的 TCP_BUS_REQUEST；两种方式均回读验证后才显示已同步。网页通道无响应时同一地址 5 分钟内直接走 BUS，不再重复等待超时；BUS 响应 `id` 与请求不一致不判失败（部分固件回填自身序列号），拒绝时错误信息会同时给出请求 id 与响应 id。1.1.2 起 BUS 登录挑战兼容数字型 `active_id`（固件模板为 `{"active_id":0,…}`）与 `body` 嵌套字段，设备若只回状态码、不下发 `signature`（固件鉴权级别含 “none encrypt”），则跳过 `login_authentication` 直接读写，成功与否仍以回读为准。
+- 白名单写入优先使用固件中已确认的网页 `dbopr.php` 命令，失败时回退到私有 BUS；两种方式均回读验证后才显示已同步。网页通道无响应时同一地址 30 秒内直接走 BUS，不再重复等待超时；BUS 响应 `id` 与请求不一致不判失败（部分固件回填自身序列号），拒绝时错误信息会同时给出请求 id 与响应 id。1.1.3 起按 VZ_C 9.1.3 固件取证结果，BUS 同时支持新固件顶层 `cmd`/`operator_type` 帧与旧固件的 `module`/`body` 帧（默认自动识别）；登录鉴权使用 `HMAC-SHA1(key=固件下发的 encrypt_key, message=signature)`，并能回退到老式 HMAC20 登录。`/dbopr.php` 返回 HTTP 200 空 body 时不误判为成功，直接切换 BUS。
 - 已实现白名单所需的 TCP_BUS_REQUEST 子集；实时推送、云平台/PDNS、ETC、高级 PTZ 与其他未复原 BUS 命令仍未实现。
 - 车牌远程查询端点尚未完全确认，因此先提供本地 CSV 与设备网页入口。
 - 直接写入只有收到明确成功或回读一致才显示“设备已确认”；HTTP 200 但无确认时显示“请求已发送，待设备确认”。白名单写入后必须回读一致才标记“已同步”。

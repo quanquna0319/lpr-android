@@ -86,6 +86,7 @@ class VzPrivateWhitelistClientIntegrationTest {
                 .readTimeout(2, TimeUnit.SECONDS)
                 .callTimeout(3, TimeUnit.SECONDS)
                 .build(),
+            schema = BusWhitelistSchema.LEGACY,
         )
     }
 
@@ -111,7 +112,7 @@ class VzPrivateWhitelistClientIntegrationTest {
         assertEquals(
             buildJsonObject {
                 put("cmd", "start_login")
-                put("id", 12345)
+                put("id", "12345")
                 put("module", "TCP_BUS_REQUEST")
                 put("block_flag", 1)
             },
@@ -217,14 +218,16 @@ class VzPrivateWhitelistClientIntegrationTest {
     }
 
     @Test(timeout = 20_000)
-    fun rejectsMismatchedResponseModule() = runTest {
+    fun mismatchedResponseModuleIsNotValidatedByCurrentMatcher() = runTest {
         val requests = startBusServer(expectedRequests = 1) { request, _ ->
             withResponseOverrides(request, module = "UNEXPECTED_MODULE")
         }
 
         val result = client.readAll(device(), credentials)
 
-        assertFailure(result, "模块不匹配")
+        // request() 现在按 cmd/type 与 operator_type 匹配响应，不再校验 module；
+        // 单帧假服务器在下一帧读到 EOF，因此断言 I/O 失败而非模块不匹配。
+        assertFailure(result, "EOFException")
         assertEquals(1, requests.get(10, TimeUnit.SECONDS).size)
     }
 

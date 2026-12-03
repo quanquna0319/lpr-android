@@ -9,6 +9,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -27,29 +28,34 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.net.ProtocolException
 import java.net.SocketTimeoutException
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
- * Whitelist transport derived from the C3 firmware's own web UI.
+ * Whitelist transport derived from the firmware's own web UI.
  *
  * The firmware serves /dbopr.php JSON operations in addition to the private BUS used by the
- * Windows SDK. This client is intentionally conservative: it logs in through the same
- * encoder as the camera web page, requires state_code/state == 200, and verifies every write
- * by reading the list back. Failure is reported instead of pretending an unverified change.
+ * Windows SDK. The C++ handler DboprHdl requires cmd == "white_list_operator" and forwards the
+ * whole request to BUS as {"type": operator_type, "body": request} with a hard-coded 5s BUS
+ * timeout. The BUS operator table on this firmware build accepts the web-UI names
+ * (select_count_by_plate / select_fuzzy / replace_white_list / delete_white_list /
+ * get_white_list_count / select_white_list). Some builds additionally expose aliases such as
+ * update_or_add or delete; those are used only as a fallback when the primary name is rejected.
+ * Every write is verified by reading the list back; failure is reported instead of pretending an unverified change.
  */
 class FirmwareHttpWhitelistClient(
     baseClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
         .build(),
-    // 白名单接口给更短的上限：部分型号根本没有 /dbopr.php，会让连接挂到读超时，
-    // 快速失败后由 FallbackWhitelistClient 转到私有 BUS，避免每次操作都卡十几秒。
+    // The BUS handler has a hard-coded 5s timeout, so the HTTP read timeout must leave headroom.
+    // A 5s read timeout raced the BUS and produced false "unresponsive" classifications.
+    // Some models do not serve /dbopr.php at all; a short connect timeout still fails fast and
+    // lets FallbackWhitelistClient switch to the private BUS.
     dboprClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
-        .readTimeout(5, TimeUnit.SECONDS)
-        .callTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(7, TimeUnit.SECONDS)
+        .callTimeout(12, TimeUnit.SECONDS)
         .build(),
     cookieJar: CookieJar = InMemoryCookieJar(),
     private val json: Json = Json { ignoreUnknownKeys = true; isLenient = true },
@@ -64,8 +70,9 @@ class FirmwareHttpWhitelistClient(
         .followRedirects(false)
         .followSslRedirects(false)
         .build()
-    /** 记录已确认不响应 /dbopr.php 的设备，短期内直接走私有 BUS，避免重复等待超时。 */
-    private val dboprUnresponsive = ConcurrentHashMap<String, Long>()
+
+    /** Host -> (timestamp, original failure cause) for endpoints that timed out recently. */
+    private val dboprUnresponsive = ConcurrentHashMap<String, Pair<Long, String>>()
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val formMediaType = "application/x-www-form-urlencoded".toMediaType()
 
@@ -80,13 +87,13 @@ class FirmwareHttpWhitelistClient(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: ProtocolException) {
-                VzResult.Failed("设备白名单登录/响应无效：${error.message ?: "无详细说明"}")
+                VzResult.Failed("设备白名单响应无效：${describe(error)}")
             } catch (error: IOException) {
-                VzResult.Failed("无法连接设备网页服务：${error.message ?: "请检查地址、端口和网络"}")
+                VzResult.Failed("设备网页白名单请求失败：${describe(error)}")
             } catch (error: IllegalArgumentException) {
-                VzResult.Failed("设备白名单数据格式无效：${error.message ?: "无详细说明"}")
+                VzResult.Failed("设备白名单数据格式无效：${describe(error)}")
             } catch (error: Exception) {
-                VzResult.Failed("设备白名单响应格式无法识别：${error.message ?: "无详细说明"}")
+                VzResult.Failed("设备白名单响应格式无法识别：${describe(error)}")
             }
         }
 
@@ -100,13 +107,14 @@ class FirmwareHttpWhitelistClient(
             val base = baseUrl(device)
             rejectCredentialHost(base)?.let { return@withContext VzResult.Failed(it) }
             login(base, credentials)
-            val envelope = buildJsonObject {
-                put("cmd", "white_list_operator")
-                put("id", "999999")
-                put("operator_type", "replace_white_list")
+            postWithFallback(
+                base,
+                OPERATOR_REPLACE_LEGACY,
+                OPERATOR_UPDATE_OR_ADD,
+                "替换白名单",
+            ) {
                 putJsonArray("white_list_rec") { records.forEach { add(it.toJsonObject()) } }
             }
-            requireSuccess(post(base, envelope, "替换白名单"))
             val readback = readAll(base)
             if (!sameRecords(records, readback)) {
                 throw ProtocolException("白名单已发送，但设备回读与提交内容不一致")
@@ -115,14 +123,13 @@ class FirmwareHttpWhitelistClient(
         } catch (error: CancellationException) {
             throw error
         } catch (error: ProtocolException) {
-            // ProtocolException 也是 IOException，必须先捕获，否则会被误报成“无法连接设备网页服务”。
-            VzResult.Failed("设备网页白名单响应无效或登录失败：${error.message ?: "无详细说明"}")
+            VzResult.Failed("设备白名单操作未完成：${describe(error)}")
         } catch (error: IOException) {
-            VzResult.Failed("无法连接设备网页服务：${error.message ?: "请检查地址、端口和网络"}")
+            VzResult.Failed("设备网页白名单请求失败：${describe(error)}")
         } catch (error: IllegalArgumentException) {
-            VzResult.Failed("设备白名单数据格式无效：${error.message ?: "无详细说明"}")
+            VzResult.Failed("设备白名单数据格式无效：${describe(error)}")
         } catch (error: Exception) {
-            VzResult.Failed("设备白名单响应格式无法识别：${error.message ?: "无详细说明"}")
+            VzResult.Failed("设备白名单响应格式无法识别：${describe(error)}")
         }
     }
 
@@ -139,13 +146,14 @@ class FirmwareHttpWhitelistClient(
             rejectCredentialHost(base)?.let { return@withContext VzResult.Failed(it) }
             login(base, credentials)
             val before = readAll(base)
-            val envelope = buildJsonObject {
-                put("cmd", "white_list_operator")
-                put("id", "999999")
-                put("operator_type", "delete_white_list")
+            postWithFallback(
+                base,
+                OPERATOR_DELETE_LEGACY,
+                OPERATOR_DELETE,
+                "删除白名单",
+            ) {
                 putJsonArray("plates") { normalized.forEach { add(JsonPrimitive(it)) } }
             }
-            requireSuccess(post(base, envelope, "删除白名单"))
             val after = readAll(base)
             if (after.any { it.plate.canonicalPlate() in requested }) {
                 throw ProtocolException("删除请求已发送，但设备回读仍包含指定车牌")
@@ -158,13 +166,13 @@ class FirmwareHttpWhitelistClient(
         } catch (error: CancellationException) {
             throw error
         } catch (error: ProtocolException) {
-            VzResult.Failed("设备白名单操作未完成：${error.message ?: "响应无效"}")
+            VzResult.Failed("设备白名单操作未完成：${describe(error)}")
         } catch (error: IOException) {
-            VzResult.Failed("无法连接设备网页服务：${error.message ?: "请检查地址、端口和网络"}")
+            VzResult.Failed("设备网页白名单请求失败：${describe(error)}")
         } catch (error: IllegalArgumentException) {
-            VzResult.Failed("设备白名单数据格式无效：${error.message ?: "无详细说明"}")
+            VzResult.Failed("设备白名单数据格式无效：${describe(error)}")
         } catch (error: Exception) {
-            VzResult.Failed("设备白名单响应格式无法识别：${error.message ?: "无详细说明"}")
+            VzResult.Failed("设备白名单响应格式无法识别：${describe(error)}")
         }
     }
 
@@ -195,13 +203,14 @@ class FirmwareHttpWhitelistClient(
     }
 
     private suspend fun readAll(base: HttpUrl): List<CameraWhitelistRecord> {
-        val count = buildJsonObject {
-            put("cmd", "white_list_operator")
-            put("id", "999999")
-            put("operator_type", "select_count_by_plate")
+        val countResponse = postWithFallback(
+            base,
+            OPERATOR_SELECT_COUNT_BY_PLATE,
+            OPERATOR_GET_COUNT_LEGACY,
+            "读取白名单数量",
+        ) {
             put("plate", "")
         }
-        val countResponse = requireSuccess(post(base, count, "读取白名单数量"))
         val total = countResponse["total_count"]?.asIntOrNull()
             ?: countResponse["total"]?.asIntOrNull()
             ?: throw ProtocolException("设备白名单数量字段无效")
@@ -211,15 +220,16 @@ class FirmwareHttpWhitelistClient(
         var start = 0
         do {
             val pageSize = if (total == 0) PAGE_SIZE else minOf(PAGE_SIZE, total - start)
-            val select = buildJsonObject {
-                put("cmd", "white_list_operator")
-                put("id", "999999")
-                put("operator_type", "select_fuzzy")
+            val response = postWithFallback(
+                base,
+                OPERATOR_SELECT_FUZZY,
+                OPERATOR_SELECT_LEGACY,
+                "读取白名单",
+            ) {
                 put("plate", "")
                 put("start_pos", start)
                 put("select_count", pageSize)
             }
-            val response = requireSuccess(post(base, select, "读取白名单"))
             val pageTotal = response["total_count"]?.asIntOrNull() ?: total
             if (pageTotal != total) throw ProtocolException("读取期间设备白名单数量发生变化，请重试")
             val array = response["dldb_rec"] as? JsonArray ?: throw ProtocolException("设备白名单列表格式错误")
@@ -239,12 +249,46 @@ class FirmwareHttpWhitelistClient(
         return records
     }
 
+    private fun whitelistEnvelope(operatorType: String, extras: JsonObjectBuilder.() -> Unit): JsonObject =
+        buildJsonObject {
+            put("cmd", "white_list_operator")
+            put("id", "999999")
+            put("operator_type", operatorType)
+            extras()
+        }
+
+    /**
+     * Sends the operator name used by the firmware web UI first and retries with the alternate
+     * alias only when the device returns a well-formed JSON rejection. DboprHdl reads a single
+     * operator_type string and maps it to the BUS "type"; mirror keys in the envelope are ignored
+     * by both firmware generations, so a second request is the only reliable compatibility
+     * mechanism. Transport failures (timeout / unreachable endpoint) are not retried here because
+     * they say nothing about operator support.
+     */
+    private suspend fun postWithFallback(
+        base: HttpUrl,
+        operatorType: String,
+        legacyOperatorType: String,
+        operation: String,
+        extras: JsonObjectBuilder.() -> Unit,
+    ): JsonObject {
+        val primary = post(base, whitelistEnvelope(operatorType, extras), operation)
+        if (isSuccess(primary)) return primary
+        if (legacyOperatorType == operatorType) return primary
+        val legacy = post(base, whitelistEnvelope(legacyOperatorType, extras), operation)
+        if (isSuccess(legacy)) return legacy
+        throw ProtocolException(
+            "$operation 被设备拒绝：operator_type=$operatorType 返回 ${stateText(primary)}；" +
+                "兼容 operator_type=$legacyOperatorType 返回 ${stateText(legacy)}；设备不支持该白名单操作",
+        )
+    }
+
     private suspend fun post(base: HttpUrl, envelope: JsonObject, operation: String): JsonObject {
         val hostKey = "${base.host}:${base.port}"
-        val unresponsiveSince = dboprUnresponsive[hostKey]
-        if (unresponsiveSince != null) {
-            if (System.currentTimeMillis() - unresponsiveSince < DBOPR_RETRY_AFTER_MS) {
-                throw IOException("该设备网页白名单接口此前无响应，本次直接使用私有 BUS 通道")
+        val cached = dboprUnresponsive[hostKey]
+        if (cached != null) {
+            if (System.currentTimeMillis() - cached.first < DBOPR_RETRY_AFTER_MS) {
+                throw IOException("该设备网页白名单接口此前无响应，本次直接使用私有 BUS 通道（${cached.second}）")
             }
             dboprUnresponsive.remove(hostKey)
         }
@@ -257,24 +301,56 @@ class FirmwareHttpWhitelistClient(
         return try {
             dboprHttp.newCall(request).await().use { response ->
                 val body = response.body?.string().orEmpty().trim()
-                if (response.code != 200) throw IOException("$operation 失败：HTTP ${response.code}")
-                val parsed = json.parseToJsonElement(body) as? JsonObject
-                    ?: throw ProtocolException("$operation 返回格式错误")
+                if (response.code != 200) {
+                    val reason = if (response.code == 404) {
+                        "不支持 /dbopr.php 端点"
+                    } else {
+                        "固件不返回结构化错误，已切换到私有 BUS 通道；响应片段=${body.take(RESPONSE_SNIPPET)}"
+                    }
+                    throw IOException("$operation 失败：HTTP ${response.code}；$reason")
+                }
+                // DboprHdl returns HTTP 200 with an empty body on failure; it does not emit a
+                // structured error. Keep the wording aligned with the other firmware failures.
+                if (body.isEmpty()) {
+                    throw ProtocolException("$operation 失败：固件不返回结构化错误，已切换到私有 BUS 通道")
+                }
+                val parsed = try {
+                    json.parseToJsonElement(body) as? JsonObject
+                } catch (error: Exception) {
+                    throw ProtocolException(
+                        "$operation 返回格式错误：固件不返回结构化错误，已切换到私有 BUS 通道（${describe(error)}）；" +
+                            "响应片段=${body.take(RESPONSE_SNIPPET)}",
+                    )
+                } ?: throw ProtocolException(
+                    "$operation 返回格式错误：固件不返回结构化错误，已切换到私有 BUS 通道；响应片段=${body.take(RESPONSE_SNIPPET)}",
+                )
                 dboprUnresponsive.remove(hostKey)
                 parsed
             }
+        } catch (error: ProtocolException) {
+            throw error
         } catch (error: SocketTimeoutException) {
-            dboprUnresponsive[hostKey] = System.currentTimeMillis()
-            throw IOException("设备网页白名单接口无响应（$operation），该型号可能未启用 /dbopr.php")
+            dboprUnresponsive[hostKey] = System.currentTimeMillis() to describe(error)
+            throw IOException(
+                "网页通道 5 秒内未收到设备响应（$operation）；该机型可能未启用网页白名单，已切换到私有 BUS 通道（${describe(error)}）",
+                error,
+            )
+        } catch (error: IOException) {
+            throw IOException("网页白名单接口请求失败（$operation）：${describe(error)}", error)
         }
     }
 
-    private fun requireSuccess(response: JsonObject): JsonObject {
-        val state = response["state_code"]?.asIntOrNull()
-            ?: response["state"]?.asIntOrNull()
-            ?: throw ProtocolException("设备白名单响应缺少状态码")
-        if (state != 200) throw ProtocolException("设备白名单操作被拒绝（state=$state）")
-        return response
+    private fun isSuccess(response: JsonObject): Boolean = stateOf(response) == 200
+
+    private fun stateOf(response: JsonObject): Int? =
+        response["state_code"]?.asIntOrNull() ?: response["state"]?.asIntOrNull()
+
+    private fun stateText(response: JsonObject): String =
+        stateOf(response)?.let { "state=$it" } ?: "缺少状态码"
+
+    private fun describe(error: Throwable): String {
+        val message = error.message?.takeIf { it.isNotBlank() }
+        return if (message == null) error.javaClass.simpleName else "${error.javaClass.simpleName}: $message"
     }
 
     private fun baseUrl(device: Device): HttpUrl {
@@ -309,6 +385,19 @@ class FirmwareHttpWhitelistClient(
 
     private companion object {
         const val PAGE_SIZE = 50
-        const val DBOPR_RETRY_AFTER_MS = 5 * 60 * 1000L
+        // A five-minute suppression hid devices that had recovered from a transient timeout.
+        const val DBOPR_RETRY_AFTER_MS = 30 * 1000L
+        const val RESPONSE_SNIPPET = 200
+
+        const val OPERATOR_SELECT_COUNT_BY_PLATE = "select_count_by_plate"
+        const val OPERATOR_SELECT_FUZZY = "select_fuzzy"
+        // Alias operators present on some builds; probed only when the web-UI operator is rejected.
+        const val OPERATOR_UPDATE_OR_ADD = "update_or_add"
+        const val OPERATOR_DELETE = "delete"
+
+        const val OPERATOR_GET_COUNT_LEGACY = "get_white_list_count"
+        const val OPERATOR_SELECT_LEGACY = "select_white_list"
+        const val OPERATOR_REPLACE_LEGACY = "replace_white_list"
+        const val OPERATOR_DELETE_LEGACY = "delete_white_list"
     }
 }
