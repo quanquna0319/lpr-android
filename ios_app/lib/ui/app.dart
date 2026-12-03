@@ -8,6 +8,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../data/csv_codec.dart';
 import '../data/database.dart';
 import '../data/net/vz_http_client.dart';
+import '../data/net/vz_private_whitelist_client.dart';
 import '../data/protocol/parsers.dart';
 import '../data/secure_credential_store.dart';
 import '../domain/models.dart';
@@ -50,7 +51,10 @@ class _LprShellState extends State<LprShell> {
   Widget build(BuildContext context) {
     final pages = <Widget>[
       DevicesScreen(database: widget.database, credentials: widget.credentials),
-      WhitelistScreen(database: widget.database),
+      WhitelistScreen(
+        database: widget.database,
+        credentials: widget.credentials,
+      ),
       RulesScreen(database: widget.database),
       RecordsScreen(database: widget.database),
       MoreScreen(database: widget.database, credentials: widget.credentials),
@@ -517,8 +521,13 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
 
 class WhitelistScreen extends StatefulWidget {
   final AppDatabase database;
+  final SecureCredentialStore credentials;
 
-  const WhitelistScreen({super.key, required this.database});
+  const WhitelistScreen({
+    super.key,
+    required this.database,
+    required this.credentials,
+  });
 
   @override
   State<WhitelistScreen> createState() => _WhitelistScreenState();
@@ -526,11 +535,185 @@ class WhitelistScreen extends StatefulWidget {
 
 class _WhitelistScreenState extends State<WhitelistScreen> {
   List<WhitelistEntry> _entries = [];
+  List<Device> _devices = [];
+  Device? _selectedDevice;
 
   @override
   void initState() {
     super.initState();
     _reload();
+    _loadDevices();
+  }
+
+  Future<void> _loadDevices() async {
+    final devices = await widget.database.listDevices();
+    if (!mounted) return;
+    setState(() {
+      _devices = devices;
+      if (_selectedDevice != null) {
+        _selectedDevice = devices
+            .where((d) => d.id == _selectedDevice!.id)
+            .cast<Device?>()
+            .firstOrNull;
+      }
+    });
+  }
+
+  Future<Device?> _pickDevice() async {
+    if (_devices.isEmpty) {
+      _showMessage(context, '请先在设备页添加设备');
+      return null;
+    }
+    final picked = await showDialog<Device>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('选择目标设备'),
+        children: [
+          for (final device in _devices)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, device),
+              child: Text('${device.name} · ${device.host}'),
+            ),
+        ],
+      ),
+    );
+    if (picked == null) return null;
+    if (!mounted) return null;
+    setState(() => _selectedDevice = picked);
+    return picked;
+  }
+
+  Future<VzPrivateWhitelistClient?> _clientFor(Device device) async {
+    if (!await widget.credentials.unlock(device)) {
+      if (mounted) {
+        _showMessage(context, '该设备未保存密码，请先在设备页解锁并保存凭据');
+      }
+      return null;
+    }
+    return VzPrivateWhitelistClient();
+  }
+
+  Future<void> _refreshDevices() async {
+    await _loadDevices();
+    if (!mounted) return;
+    _showMessage(context, '设备列表已刷新');
+  }
+
+  Future<void> _pullFromDevice() async {
+    final device = await _pickDevice();
+    if (device == null) return;
+    final client = await _clientFor(device);
+    if (client == null) return;
+    try {
+      final result = await client.readAll(device);
+      if (!mounted) return;
+      if (result is VzFailure<List<CameraWhitelistRecord>>) {
+        _showErrorDialog(context, '读取相机白名单失败', result.message);
+        return;
+      }
+      final records = (result as VzSuccess<List<CameraWhitelistRecord>>).value;
+      final entries = [
+        for (final record in records)
+          WhitelistEntry.fromCameraRecord(record, widget.database.newId()),
+      ];
+      await widget.database.saveWhitelistAll(entries);
+      await _reload();
+      if (!mounted) return;
+      _showMessage(context, '已从相机读取 ${records.length} 条白名单');
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> _pushToDevice() async {
+    final device = await _pickDevice();
+    if (device == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('替换相机白名单'),
+        content: Text(
+          '将本机 ${_entries.length} 条白名单完整写入 ${device.name}，'
+          '相机侧原有白名单会被替换。确认继续？',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('确认写入'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final client = await _clientFor(device);
+    if (client == null) return;
+    try {
+      final records = _entries.map((e) => e.toCameraRecord()).toList();
+      final result = await client.replaceAll(device, records);
+      if (!mounted) return;
+      if (result is VzFailure<void>) {
+        _showErrorDialog(context, '写入相机白名单失败', result.message);
+        return;
+      }
+      await widget.database.saveWhitelistAll(
+        _entries.map(
+          (e) => e.copyWith(
+            syncState: WhitelistSyncState.synced,
+            lastSyncedAt: DateTime.now(),
+          ),
+        ),
+      );
+      await _reload();
+      if (!mounted) return;
+      _showMessage(context, '已写入并回读确认 ${records.length} 条白名单');
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> _deleteFromDevice(WhitelistEntry entry) async {
+    final device = await _pickDevice();
+    if (device == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('仅删除相机白名单'),
+        content: Text('从 ${device.name} 删除车牌 ${entry.plate}？本机记录会保留并标为待写入相机。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('删除相机记录'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final client = await _clientFor(device);
+    if (client == null) return;
+    try {
+      final result = await client.deletePlates(device, [entry.plate]);
+      if (!mounted) return;
+      if (result is VzFailure<void>) {
+        _showErrorDialog(context, '删除相机白名单失败', result.message);
+        return;
+      }
+      await widget.database.saveWhitelist(
+        entry.copyWith(syncState: WhitelistSyncState.pending),
+      );
+      await _reload();
+      if (!mounted) return;
+      _showMessage(context, '已从相机删除并回读确认，本机记录已保留');
+    } finally {
+      client.close();
+    }
   }
 
   Future<void> _reload() async {
@@ -652,8 +835,25 @@ class _WhitelistScreenState extends State<WhitelistScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('白名单'),
+        title: Text(
+          _selectedDevice == null ? '白名单' : '白名单 · ${_selectedDevice!.name}',
+        ),
         actions: [
+          PopupMenuButton<String>(
+            onSelected: (value) {
+              if (value == 'pull') _pullFromDevice();
+              if (value == 'push') _pushToDevice();
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: 'pull', child: Text('从相机读取')),
+              PopupMenuItem(value: 'push', child: Text('完整写入相机')),
+            ],
+          ),
+          IconButton(
+            onPressed: _refreshDevices,
+            tooltip: '刷新设备列表',
+            icon: const Icon(Icons.refresh_outlined),
+          ),
           IconButton(
             onPressed: _importCsv,
             tooltip: '导入 CSV',
@@ -683,12 +883,23 @@ class _WhitelistScreenState extends State<WhitelistScreen> {
                     '${entry.enabled ? "启用" : "禁用"} · ${entry.syncState.name}'
                     '${entry.remark.isEmpty ? "" : " · ${entry.remark}"}',
                   ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () async {
-                      await widget.database.deleteWhitelist(entry.id);
-                      _reload();
-                    },
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.cloud_off_outlined),
+                        tooltip: '仅删除相机白名单',
+                        onPressed: () => _deleteFromDevice(entry),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        tooltip: '删除本机记录',
+                        onPressed: () async {
+                          await widget.database.deleteWhitelist(entry.id);
+                          _reload();
+                        },
+                      ),
+                    ],
                   ),
                 );
               },
