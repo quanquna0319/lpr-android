@@ -34,11 +34,13 @@ import com.lpr.fieldconfig.data.DemoData
 import com.lpr.fieldconfig.data.net.VzCredentials
 import com.lpr.fieldconfig.data.net.VzHttpClient
 import com.lpr.fieldconfig.data.net.VzResult
+import com.lpr.fieldconfig.data.discovery.LanDiscoveryControllerImpl
 import com.lpr.fieldconfig.ui.navigation.Routes
 import com.lpr.fieldconfig.ui.screens.DeviceDetailScreen
 import com.lpr.fieldconfig.ui.screens.ImportExportScreen
 import com.lpr.fieldconfig.ui.screens.DevicesScreen
 import com.lpr.fieldconfig.ui.screens.IoBasicScreen
+import com.lpr.fieldconfig.ui.screens.LanDiscoveryScreen
 import com.lpr.fieldconfig.ui.screens.ManualScreen
 import com.lpr.fieldconfig.ui.screens.MoreScreen
 import com.lpr.fieldconfig.ui.screens.NetworkScreen
@@ -60,6 +62,7 @@ fun LprApp() {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val httpClient = remember { VzHttpClient() }
+    val discoveryController = remember(container) { LanDiscoveryControllerImpl(context, container.deviceRepository) }
 
     fun openWeb(deviceId: Long) {
         CoroutineScope(Dispatchers.IO).launch {
@@ -96,6 +99,13 @@ fun LprApp() {
                     repository = container.deviceRepository,
                     onOpenDevice = { id -> navController.navigate(Routes.deviceDetail(id.toString())) },
                     onOpenWeb = ::openWeb,
+                    onOpenLanDiscovery = { navController.navigate(Routes.LAN_DISCOVERY) },
+                )
+            }
+            composable(Routes.LAN_DISCOVERY) {
+                LanDiscoveryScreen(
+                    discovery = discoveryController,
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable(Routes.RECOGNITION) {

@@ -29,4 +29,23 @@
     <string name="device_confirmed">设备已确认</string>
     <string name="web_fallback">网页完成</string>
     <string name="unsupported">当前型号不支持或协议未确认</string>
+    <string name="action_lan_discovery">搜索局域网相机</string>
+    <string name="lan_discovery_title">搜索局域网相机</string>
+    <string name="lan_discovery_notice">逐个访问当前本机 /24 的设备网页指纹接口确认相机；被动监听已知组播地址仅作线索，不发送未确认的探测报文。未发现不代表没有相机。</string>
+    <string name="lan_discovery_start">开始搜索</string>
+    <string name="lan_discovery_stop">停止搜索</string>
+    <string name="lan_discovery_progress">已探测 %1$d / %2$d，候选 %3$d</string>
+    <string name="lan_discovery_empty">还没有候选</string>
+    <string name="lan_discovery_empty_body">可先连接相机所在局域网再搜索，或返回设备页手动添加 IP。</string>
+    <string name="lan_discovery_no_results">本次没有找到候选</string>
+    <string name="lan_discovery_no_results_body">检查手机与相机是否同一网段、设备网页端口是否为 80，或手动添加。</string>
+    <string name="lan_discovery_select_all">全选</string>
+    <string name="lan_discovery_clear_selection">取消选择</string>
+    <string name="lan_discovery_add_selected">加入台账（%1$d）</string>
+    <string name="lan_discovery_added">已加入 %1$d 台，跳过 %2$d 台（重复或校验失败）</string>
+    <string name="lan_discovery_source_http">HTTP 指纹已确认</string>
+    <string name="lan_discovery_source_udp">组播线索 · 未确认</string>
+    <string name="lan_discovery_manual_fallback">返回设备页手动添加</string>
+    <string name="lan_discovery_firmware">固件 %1$s</string>
+    <string name="lan_discovery_serial">SN %1$s</string>
 </resources>

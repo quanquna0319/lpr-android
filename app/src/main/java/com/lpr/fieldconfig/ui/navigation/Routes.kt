@@ -15,6 +15,7 @@ object Routes {
     const val MANUAL = "manual/{deviceId}"
     const val RECORD_DETAIL = "record/{recordId}"
     const val IMPORT_EXPORT = "import-export"
+    const val LAN_DISCOVERY = "lan-discovery"
 
     fun deviceDetail(deviceId: String) = "device/$deviceId"
     fun network(deviceId: String) = "network/$deviceId"

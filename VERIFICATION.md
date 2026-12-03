@@ -1,12 +1,12 @@
 # 验证报告
 
 日期：2026-12-03  
-项目：一体机配置工具 Android 1.1.0  
+项目：一体机配置工具 Android 1.1.0（含局域网搜索）  
 包名：`com.lpr.fieldconfig`（Release）/ `com.lpr.fieldconfig.debug`（Debug）
 
 ## 结论
 
-1.1.0 已实现相机白名单的私有 BUS 协议读取、逐条合并写入、完整替换、删除与回读验证。协议依据来自对 `VzLPRSDK.dll` 的静态/动态分析，并在独立 mock 相机上完成了 Android 模拟器端到端验证。
+1.1.0 已实现相机白名单的私有 BUS 协议读取、逐条合并写入、完整替换、删除与回读验证。协议依据来自对 `VzLPRSDK.dll` 的静态/动态分析，并在独立 mock 相机上完成了 Android 模拟器端到端验证。新增局域网搜索：HTTP 指纹确认 + 被动组播线索，不发送未确认探测报文。
 
 **当前证据证明 Android 客户端可以按已复原协议读写 mock 相机白名单；尚未连接真实相机，因此不声称真实设备兼容性已经确认。**
 
@@ -20,8 +20,8 @@ ANDROID_HOME=/vol1/1000/deepseek/破甲/toolchain/android-sdk ./scripts/verify.s
 
 结果：**通过**。
 
-- `testDebugUnitTest`：70 个测试，0 失败，0 错误，0 跳过。
-- `lintDebug`：0 errors，48 warnings。
+- `testDebugUnitTest`：77 个测试，0 失败，0 错误，0 跳过（新增 `LanDiscoveryTest` 7 项）。
+- `lintDebug`：0 errors，48 warnings，2 information。
 - `assembleDebug`：通过。
 - `assembleRelease`：通过。
 - Release APK 签名校验：通过，APK Signature Scheme v2，1 个签名者。
@@ -38,14 +38,15 @@ ANDROID_HOME=/vol1/1000/deepseek/破甲/toolchain/android-sdk ./scripts/verify.s
 | VzLoginEncoderTest | 5 |
 | VzPrivateWhitelistClientIntegrationTest | 16 |
 | ValidatorsTest | 6 |
-| **合计** | **70** |
+| LanDiscoveryTest | 7 |
+| **合计** | **77** |
 
 ## APK 信息
 
 | 文件 | 大小 | SHA-256 |
 |---|---:|---|
 | `一体机配置工具-Android-1.1.0.apk` | 15,902,176 bytes | `53eb9bf323698731017f7a44943581f60ffe2bac8bfcffc779806bf8258505cf` |
-| `一体机配置工具-Android-1.1.0-debug.apk` | 23,173,061 bytes | `74ec7bca99d0e8039c791b2456cab5b2316300e2b7f3a9d33e63624b6e4f036d` |
+| `一体机配置工具-Android-1.1.0-debug.apk` | 23,174,139 bytes | `8a8bcf02a7417f857e646e2ea8925569b47f2ccb28b48391f4b47294131dc59a` |
 
 - versionName：Release `1.1.0` / Debug `1.1.0-debug`
 - versionCode：`2`
@@ -55,6 +56,14 @@ ANDROID_HOME=/vol1/1000/deepseek/破甲/toolchain/android-sdk ./scripts/verify.s
 - 证书 SHA-256：`d87c935d236829a9a303adb163ea72a4a18bf0f2268bca0efa8c2890dd007c9b`
 
 > Release 包当前使用 Android debug keystore 签名，便于立即安装验证。正式分发前必须替换为私有发布密钥并重新签名。
+
+## 局域网搜索验证
+
+- 协议证据：反汇编确认 `228.5.6.1` / `228.5.6.2` 与 UDP `22100`，但探测报文未确认；因此实现只做被动监听 + HTTP 指纹确认，不发送伪造探测报文。
+- 单元测试：`LanDiscoveryTest` 覆盖 /24 枚举、私网过滤、合成 `VS`/`VZ` 报文解析、畸形包拒绝、固件字段解析、MockWebServer 双端点指纹确认与无 Cookie 拒绝。
+- 候选状态：只有 `GET /vb.htm?gethwinfo` 返回 HTTP 200 + `OK=` + `Set-Cookie` 才显示“HTTP 指纹已确认”；组播线索保持“组播线索·未确认”，入台账后状态仍为“未知”，直到用户连接检测。
+- 未使用真实相机验收：组播解析使用合成报文，HTTP 指纹使用 MockWebServer；不同固件的实际响应仍需现场确认。
+- 能耗与取消：搜索仅由用户点击启动；`MulticastLock` 在 `finally` 释放，退出页面会停止搜索；网络调用随协程取消。
 
 ## 已复原的相机白名单协议
 
@@ -115,6 +124,6 @@ ANDROID_HOME=/vol1/1000/deepseek/破甲/toolchain/android-sdk ./scripts/verify.s
 - `artifacts/whitelist-emulator/release-startup.png`：Release 冷启动截图。
 - `artifacts/whitelist-emulator/release-ui.xml`：Release 冷启动 UI dump。
 - `artifacts/whitelist-emulator/release-crash.log`：Release crash buffer。
-- `app/build/test-results/testDebugUnitTest/`：70 个单元测试结果。
+- `app/build/test-results/testDebugUnitTest/`：77 个单元测试结果。
 - `app/build/reports/lint-results-debug.txt`：Lint 报告。
 - `specs/PROTOCOL_NOTES.md`：协议证据与实现边界。

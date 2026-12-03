@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.WifiFind
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -68,6 +69,7 @@ fun DevicesScreen(
     repository: DeviceRepository,
     onOpenDevice: (Long) -> Unit,
     onOpenWeb: (Long) -> Unit,
+    onOpenLanDiscovery: () -> Unit,
 ) {
     var devices by remember { mutableStateOf<List<Device>>(emptyList()) }
     var query by remember { mutableStateOf("") }
@@ -83,7 +85,17 @@ fun DevicesScreen(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("设备") }, actions = { TextButton(onClick = { query = "" }) { Text("清除筛选") } }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("设备") },
+                actions = {
+                    IconButton(onClick = onOpenLanDiscovery) {
+                        Icon(Icons.Outlined.WifiFind, contentDescription = "搜索局域网相机")
+                    }
+                    TextButton(onClick = { query = "" }) { Text("清除筛选") }
+                },
+            )
+        },
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = { FloatingActionButton(onClick = { showAdd = true }) { Icon(Icons.Outlined.Add, contentDescription = "添加设备") } },
     ) { padding ->
@@ -101,7 +113,12 @@ fun DevicesScreen(
                 EmptyState(
                     title = if (query.isBlank()) "还没有设备" else "没有匹配设备",
                     body = if (query.isBlank()) "添加相机 IP 后即可读取网络参数、保存配置草稿或打开设备网页。" else "试试设备名称、停车场或序列号。",
-                    action = if (query.isBlank()) ({ TextButton(onClick = { showAdd = true }) { Text("添加设备") } }) else null,
+                    action = if (query.isBlank()) ({
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { showAdd = true }) { Text("添加设备") }
+                            TextButton(onClick = onOpenLanDiscovery) { Text("搜索局域网相机") }
+                        }
+                    }) else null,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {

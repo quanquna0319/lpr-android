@@ -85,9 +85,11 @@ Record fields and wire types:
 
 The corrected POC proves replacement: initial `[OLD0001]` becomes `[TEST0001]` after replace, count remains 1, and delete leaves an empty list. The app therefore labels the capability unknown until a physical camera succeeds, requires explicit confirmation for full-list replacement, and reports only readback-confirmed writes as synchronized. Single-record edits merge into a freshly read device snapshot so unrelated camera rows are preserved unless the user explicitly chooses “以本地列表完整替换”.
 
-## Discovery limitation
+## Discovery implementation
 
-Disassembly proves multicast groups `228.5.6.1` and `228.5.6.2` on UDP port `22100`, but not the probe payload. The first release therefore uses manual IP entry and on-demand probing rather than pretending discovery is reliable.
+Disassembly proves multicast groups `228.5.6.1` and `228.5.6.2` on UDP port `22100` (`VzLPRSDK.ascii.txt:43266-43267`, `VzLPRSDK.disasm.txt:255796-255797`), and exports named `VZLPRClient_StartFindDevice*` / `VZClient_StartFindDevice`, but the probe payload is built at runtime and remains UNKNOWN. A Wine trace showed the SDK can passively listen and invoke its callback on an injected `VS`/`VZ` announcement (`0x04=0x0102`, subtype `0x0509`, length field at `0x2c`, HTTP port at `0x34`, name at `0x38`, serial words at `0x14/0x18`), yet the announcement source port and full 716-byte layout are not proven.
+
+The app therefore implements honest LAN search: scan the local `/24` over HTTP, confirm a camera only when `GET /vb.htm?gethwinfo` returns HTTP 200, a body starting `OK=`, and a `Set-Cookie` header, then optionally read firmware from `GET /vb.htm?paratest=softwareversion`. It also passively joins both multicast groups on UDP `22100` and treats datagrams as INFERRED hints; a hint IP must pass the same HTTP fingerprint gate before it is shown as CONFIRMED. No discovery probe payload is sent, no credentials are used, and "not found" does not imply "no camera". `228.5.6.1` also appears in the unrelated `UpdateNetworkParam` broadcast path (`24099/23456`, 20-byte `htonl` payload), which is not discovery.
 
 ## Record-query limitation
 
