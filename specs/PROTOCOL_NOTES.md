@@ -1,0 +1,116 @@
+# Protocol evidence and Android mapping
+
+## Source
+
+Analysis target: `一体机配置工具1.2.1.53.zip`, especially `VzLPRSDK.dll` (PE32/i386, SDK 2.1.6.5). The DLL cannot be loaded by Android. This document records the portable HTTP/JSON evidence used by the app.
+
+## Verified strings
+
+```text
+/vb.htm?getnetip&getnetmask&getgateway&getdnsip
+/vb.htm?netip=%s&netmask=%s&gateway=%s&dnsip=%s&httpport=%d
+/vb.htm?paratest=softwareversion
+/vb.htm?ipcamrestartcmd
+/avsjson.php?channel=0
+AVS_GET_ENCODE_PARAM
+AVS_SET_ENCODE_PARAM
+AVS_GET_OSD_PARAM
+AVS_SET_OSD_PARAM
+AVS_GET_MANU_RESULT_PARAM
+AVS_SET_MANU_RESULT_PARAM
+/login.php
+{"username":"%s","password":"%s"}
+```
+
+## Implemented direct operations
+
+| Operation | Request | Confidence |
+|---|---|---|
+| Network read | GET `/vb.htm?getnetip&getnetmask&getgateway&getdnsip` | High; response parser supports key=value and JSON variants |
+| Network write | GET `/vb.htm?netip=...` | High request contract; success requires explicit device response/readback |
+| Firmware | GET `/vb.htm?paratest=softwareversion` | High |
+| Restart | GET `/vb.htm?ipcamrestartcmd` | High; confirmation required |
+| Encode/OSD/manual | POST JSON to `/avsjson.php?channel=0` | Request types proven; unsupported firmware returns web fallback |
+
+## Authentication
+
+The SDK contains both cookie login (`/login.php`, `Set-Cookie: sessionID`) and proprietary TCP login/auth. Ordinary verified HTTP calls use a cookie jar and optional HTTP Basic credentials. Camera whitelist sync additionally implements the portable subset of the private BUS protocol below. Credentials are encrypted with Android Keystore and never logged.
+
+### Verified HTTP login encoder
+
+`GET /vb.htm?gethwinfo` establishes the device cookie. `POST /login.php` then sends a raw Base64 value (no form-field name) with `Content-Type: application/x-www-form-urlencoded` and HTTP Basic auth:
+
+- Header: two little-endian u32 values, current second and minute.
+- Plaintext: UTF-8 `username:password`.
+- Key: `K0=e5a4a9e5a4a900000000000000000000`; `LOGIN_KEY=AES-128-ECB(K0,K0)`.
+- Cipher: AES-128-CTR, initial counter = header followed by eight zero bytes.
+- Body: Base64(header || ciphertext), unwrapped.
+- Success gate: HTTP 200, response body `OK`, and `Set-Cookie`.
+
+Vectors: `admin/admin`, second 2/minute 50 -> `AgAAADIAAAAkqKJZNC+e9+PS8w==`; `admin/123456`, second 33/minute 49 -> `IQAAADEAAABqTh2MtGpXvvDIH24=`.
+
+Both HTTP clients use this encoder. Credential-bearing HTTP is refused for public IPv4, IPv6, and non-literal hostnames; only `localhost` and private/loopback/link-local IPv4 are allowed. Redirects are disabled and the process cookie jar is keyed by host and port.
+
+## Private BUS whitelist subset
+
+Independent loopback evidence: `analysis/re/debug-work/vz_whitelist_poc.py` and `analysis/re/debug-work/vz_whitelist_poc_report.json` outside the Android source tree. The POC completed 10 request/response pairs over real loopback sockets with result `PASS`.
+
+Frame in both directions:
+
+```text
+56 5a 00 00 || u32be(payload_length) || compact UTF-8 JSON
+```
+
+The SDK maximum payload is `0x7d000`. Session sequence:
+
+1. `{"cmd":"start_login","id":12345,"module":"TCP_BUS_REQUEST","block_flag":1}`. Response must contain `state:200`, `active_id`, and `signature`.
+2. `{"cmd":"login_authentication","id":"132156","module":"TCP_BUS_REQUEST","block_flag":1,"authentication":"<Base64 HMAC20(username, signature)>","encrypt_method":12345}`. Response must contain `state:200`.
+
+The custom HMAC-like wrapper and hash are implemented in `VzHash.kt`. Verified vector: username `admin`, signature `test` -> `hO1KrrBNUZd/JLs0TnfP6ddT1Ic=`.
+
+Whitelist requests use `module:"BUS_WHITE_LIST_REQUEST"`:
+
+- Count: `type:"get_white_list_count"`, id `999999`, body `{plate:""}`; response `body.total_count`.
+- Select: `type:"select_white_list"`, id `1321`, body `{plate,start_pos,select_count}`; response `body.dldb_rec` is an array. Pages are read until the device count is reached or an empty page terminates safely.
+- Write: `type:"replace_white_list"`, id `1321`, body `{dldb_rec:[<record object>,...]}`. DLL function `0x10044670` loops over the supplied record count and serializes an array. This command replaces the complete device list, so the app must show a destructive-action confirmation and read the full list back after writing.
+- Delete: `type:"delete_white_list"`, id `1321`, body `{plates:[...]}`; the client snapshots first, validates optional `body.deleted`, reads back, confirms the plates are absent, and verifies unrelated rows did not change.
+
+Record fields and wire types:
+
+```json
+{"enable_time":"YYYY-MM-DD HH:MM:SS","overdue_time":"YYYY-MM-DD HH:MM:SS","enable":1,"seg_time_start":"HH:MM:SS","seg_time_end":"HH:MM:SS","context":"...","plate":"...","need_alarm":1}
+```
+
+`enable` and `need_alarm` are JSON integers 0/1, not booleans. `body.dldb_rec` is an array for both select and replace. A response module, when present, must match the request module; a present response id must match, while missing module/id fields remain compatible with the captured firmware behavior.
+
+The corrected POC proves replacement: initial `[OLD0001]` becomes `[TEST0001]` after replace, count remains 1, and delete leaves an empty list. The app therefore labels the capability unknown until a physical camera succeeds, requires explicit confirmation for full-list replacement, and reports only readback-confirmed writes as synchronized. Single-record edits merge into a freshly read device snapshot so unrelated camera rows are preserved unless the user explicitly chooses “以本地列表完整替换”.
+
+## Discovery limitation
+
+Disassembly proves multicast groups `228.5.6.1` and `228.5.6.2` on UDP port `22100`, but not the probe payload. The first release therefore uses manual IP entry and on-demand probing rather than pretending discovery is reliable.
+
+## Record-query limitation
+
+The SDK contains:
+
+```json
+{"type":"sas_record_search","id":43,"module":"SAS_CACHE_REQUEST","block_flag":1,"body":{"sub_type":%d,"start_time":"%s","end_time":"%s","page_num":%d,"page_size":100}}
+```
+
+The exact HTTP endpoint/envelope was not proven. Remote query is therefore not enabled; the app supports local CSV and the verified device web record page.
+
+## Fallback pages
+
+Recovered from the desktop executable:
+
+```text
+/main.htm?SetNetPort
+/main.htm?SetPlateDeviceIO
+/main.htm?StorgeDeviceMana.htm
+/main.htm?SetAlarm
+/main.htm?PlatePictureView.htm
+/main.htm?AddEditUsers.htm
+/main.htm?Support
+```
+
+These are launched in an in-app WebView. A page opening is reported as “网页完成”, never as a device write confirmation.

@@ -1,0 +1,332 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T09:49:24.679Z",
+  "title": "Design System: 一体机配置工具 Android",
+  "extensions": {
+    "colorMeta": {
+      "industrial-blue": {
+        "role": "primary",
+        "displayName": "Industrial Blue"
+      },
+      "industrial-blue-dark": {
+        "role": "primary",
+        "displayName": "Dark-mode Industrial Blue"
+      },
+      "industrial-blue-container": {
+        "role": "primary",
+        "displayName": "Pale Industrial Blue"
+      },
+      "industrial-blue-deep": {
+        "role": "primary",
+        "displayName": "Deep Instrument Blue"
+      },
+      "industrial-blue-container-dark": {
+        "role": "primary",
+        "displayName": "Dark-mode Blue Container"
+      },
+      "slate-charcoal": {
+        "role": "secondary",
+        "displayName": "Slate Charcoal"
+      },
+      "slate-mist": {
+        "role": "secondary",
+        "displayName": "Slate Mist"
+      },
+      "slate-secondary-dark": {
+        "role": "secondary",
+        "displayName": "Cool Slate"
+      },
+      "slate-secondary-container-dark": {
+        "role": "secondary",
+        "displayName": "Deep Slate Container"
+      },
+      "signal-amber": {
+        "role": "tertiary",
+        "displayName": "Signal Amber"
+      },
+      "signal-amber-dark": {
+        "role": "tertiary",
+        "displayName": "Signal Amber Dark"
+      },
+      "signal-amber-container": {
+        "role": "tertiary",
+        "displayName": "Amber Container"
+      },
+      "signal-amber-container-dark": {
+        "role": "tertiary",
+        "displayName": "Amber Container Dark"
+      },
+      "signal-amber-on-container": {
+        "role": "tertiary",
+        "displayName": "On Amber Container"
+      },
+      "signal-amber-on-dark": {
+        "role": "tertiary",
+        "displayName": "On Dark Amber"
+      },
+      "slate-ink": {
+        "role": "neutral",
+        "displayName": "Slate Ink"
+      },
+      "slate-paper": {
+        "role": "neutral",
+        "displayName": "Slate Paper"
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "White"
+      },
+      "slate-surface-variant-light": {
+        "role": "neutral",
+        "displayName": "Light Surface Variant"
+      },
+      "slate-surface-variant-dark": {
+        "role": "neutral",
+        "displayName": "Dark Surface Variant"
+      },
+      "slate-muted-light": {
+        "role": "neutral",
+        "displayName": "Light Muted Slate"
+      },
+      "slate-muted-dark": {
+        "role": "neutral",
+        "displayName": "Dark Muted Slate"
+      },
+      "slate-outline-light": {
+        "role": "neutral",
+        "displayName": "Light Outline"
+      },
+      "slate-outline-dark": {
+        "role": "neutral",
+        "displayName": "Dark Outline"
+      },
+      "slate-divider-light": {
+        "role": "neutral",
+        "displayName": "Light Divider"
+      },
+      "slate-divider-dark": {
+        "role": "neutral",
+        "displayName": "Dark Divider"
+      },
+      "alert-red": {
+        "role": "error",
+        "displayName": "Alert Red"
+      },
+      "alert-red-dark": {
+        "role": "error",
+        "displayName": "Dark Alert Red"
+      },
+      "alert-red-container": {
+        "role": "error",
+        "displayName": "Error Container"
+      },
+      "alert-red-container-dark": {
+        "role": "error",
+        "displayName": "Dark Error Container"
+      },
+      "alert-red-on-container": {
+        "role": "error",
+        "displayName": "On Error Container"
+      },
+      "alert-red-on-dark": {
+        "role": "error",
+        "displayName": "On Dark Error"
+      }
+    },
+    "typographyMeta": {
+      "titleLarge": {
+        "displayName": "titleLarge",
+        "purpose": "配置页设备标题与页面主标题。"
+      },
+      "titleMedium": {
+        "displayName": "titleMedium",
+        "purpose": "分区标题、设备名称、车牌与规则名称。"
+      },
+      "bodyLarge": {
+        "displayName": "bodyLarge",
+        "purpose": "主要输入文本。"
+      },
+      "bodyMedium": {
+        "displayName": "bodyMedium",
+        "purpose": "默认说明、支持文字、列表正文与状态。"
+      },
+      "labelLarge": {
+        "displayName": "labelLarge",
+        "purpose": "按钮、选择器标签与设备选择提示。"
+      }
+    },
+    "shadows": [],
+    "motion": [],
+    "breakpoints": [],
+    "native": {
+      "platform": "android",
+      "uiToolkit": "Jetpack Compose + Material 3",
+      "sourceOfTruth": "DESIGN.md YAML frontmatter",
+      "notes": [
+        "No custom FontFamily, Shapes, shadows, motion tokens, or breakpoints are declared.",
+        "HTML/CSS previews are light-theme documentation approximations of native Material 3 controls, not a web implementation.",
+        "No tonal ramps are synthesized because this document records only implemented source values."
+      ]
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "主要配置动作；用于保存草稿等本地主操作，不使用设备成功文案。",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">保存草稿</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border:0;border-radius:999px;background:#225C89;color:#FFFFFF;font:500 14px/20px \"Android sans-serif\",\"Noto Sans CJK SC\",sans-serif;letter-spacing:.1px;cursor:pointer;transition:background-color .15s,box-shadow .15s}.ds-btn-primary:hover{background:#001E31}.ds-btn-primary:focus-visible{outline:3px solid #A9CBE5;outline-offset:2px}.ds-btn-primary:active{background:#001E31;box-shadow:inset 0 2px 4px rgba(0,0,0,.2)}.ds-btn-primary:disabled{background:rgba(16,28,35,.12);color:rgba(16,28,35,.38);cursor:default}"
+    },
+    {
+      "name": "Outlined Button",
+      "kind": "button",
+      "refersTo": "button-outlined",
+      "description": "次动作；读取设备、保存到设备与导入操作并列但主次分明。",
+      "html": "<button class=\"ds-btn-outlined\" type=\"button\">读取设备</button>",
+      "css": ".ds-btn-outlined{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border:1px solid #72838E;border-radius:999px;background:transparent;color:#225C89;font:500 14px/20px \"Android sans-serif\",\"Noto Sans CJK SC\",sans-serif;letter-spacing:.1px;cursor:pointer;transition:background-color .15s,border-color .15s}.ds-btn-outlined:hover{background:rgba(34,92,137,.08);border-color:#225C89}.ds-btn-outlined:focus-visible{outline:3px solid #A9CBE5;outline-offset:2px}.ds-btn-outlined:active{background:rgba(34,92,137,.12)}.ds-btn-outlined:disabled{border-color:rgba(16,28,35,.12);color:rgba(16,28,35,.38);background:transparent;cursor:default}"
+    },
+    {
+      "name": "Text Button",
+      "kind": "button",
+      "refersTo": "text-button",
+      "description": "低强调操作；用于清除筛选、取消、重试和对话框确认。",
+      "html": "<button class=\"ds-btn-text\" type=\"button\">清除筛选</button>",
+      "css": ".ds-btn-text{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:#225C89;font:500 14px/20px \"Android sans-serif\",\"Noto Sans CJK SC\",sans-serif;letter-spacing:.1px;cursor:pointer}.ds-btn-text:hover{background:rgba(34,92,137,.08)}.ds-btn-text:focus-visible{outline:3px solid #A9CBE5;outline-offset:2px}.ds-btn-text:active{background:rgba(34,92,137,.12)}.ds-btn-text:disabled{color:rgba(16,28,35,.38);background:transparent;cursor:default}"
+    },
+    {
+      "name": "Device Card",
+      "kind": "card",
+      "refersTo": "card-device",
+      "description": "设备台账工作单元；整卡打开详情，右侧动作具备独立内容描述。",
+      "html": "<article class=\"ds-device-card\"><div class=\"ds-device-head\"><div class=\"ds-device-id\"><h3 class=\"ds-device-name\">北岗 1 号相机</h3><p class=\"ds-device-meta\">北岗停车场 · SN VZ2048A</p></div><span class=\"ds-device-status\"><svg class=\"ds-device-dot\" viewBox=\"0 0 8 8\" aria-hidden=\"true\"><circle cx=\"4\" cy=\"4\" r=\"4\" fill=\"currentColor\"/></svg>在线</span></div><p class=\"ds-device-address\">192.168.1.100:80</p><p class=\"ds-device-meta\">固件 1.2.1.53</p><div class=\"ds-device-actions\"><button class=\"ds-device-icon\" type=\"button\" aria-label=\"打开设备网页\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></button><button class=\"ds-device-icon\" type=\"button\" aria-label=\"编辑设备\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m14.5 5.5 4 4M4 20l4.5-1 10-10a2.8 2.8 0 0 0-4-4l-10 10L4 20Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linejoin=\"round\"/></svg></button><button class=\"ds-device-icon\" type=\"button\" aria-label=\"删除设备\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></button><button class=\"ds-device-icon\" type=\"button\" aria-label=\"打开设备详情\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m9 5 7 7-7 7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></button></div></article>",
+      "css": ".ds-device-card{background:#FFFFFF;color:#101C23;border-radius:12px;padding:14px;font:400 14px/21px \"Android sans-serif\",\"Noto Sans CJK SC\",sans-serif;cursor:pointer}.ds-device-head{display:flex;align-items:center;gap:12px}.ds-device-id{flex:1;min-width:0}.ds-device-name{margin:0;font-size:16px;line-height:24px;font-weight:600}.ds-device-meta{margin:0;color:#41535E;font-size:12px;line-height:18px}.ds-device-status{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:8px;background:#D6E6F2;color:#001E31;font-size:14px;white-space:nowrap}.ds-device-dot{width:8px;height:8px}.ds-device-address{margin:8px 0 0}.ds-device-actions{display:flex;justify-content:flex-end;margin-top:8px}.ds-device-icon{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;padding:0;border:0;border-radius:999px;background:transparent;color:#41535E;cursor:pointer}.ds-device-icon svg{width:24px;height:24px}.ds-device-icon:hover{background:rgba(16,28,35,.08)}.ds-device-icon:focus-visible{outline:3px solid #A9CBE5;outline-offset:-2px}"
+    },
+    {
+      "name": "Device Status Chips",
+      "kind": "chip",
+      "refersTo": "status-chip-online",
+      "description": "五种文字状态共享 AssistChip 轮廓；颜色只加强语义，不替代文字。",
+      "html": "<div class=\"ds-status-set\"><span class=\"ds-status ds-status-online\">在线</span><span class=\"ds-status ds-status-offline\">离线</span><span class=\"ds-status ds-status-checking\">检测中</span><span class=\"ds-status ds-status-error\">异常</span><span class=\"ds-status ds-status-unknown\">未检测</span></div>",
+      "css": ".ds-status-set{display:flex;flex-wrap:wrap;gap:8px}.ds-status{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border:1px solid #C5D0D7;border-radius:8px;font:500 14px/20px \"Android sans-serif\",\"Noto Sans CJK SC\",sans-serif;white-space:nowrap}.ds-status-online{background:#D6E6F2;color:#001E31;border-color:transparent}.ds-status-offline,.ds-status-unknown{background:#E7EEF3;color:#41535E;border-color:transparent}.ds-status-checking{background:#FFDDB3;color:#2D1600;border-color:transparent}.ds-status-error{background:#FFDAD6;color:#410002;border-color:transparent}"
+    },
+    {
+      "name": "Outlined Field",
+      "kind": "input",
+      "refersTo": "field-outlined",
+      "description": "全宽配置输入；聚焦使用主色描边，错误同时显示支持文字。",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">IP 地址</span><input class=\"ds-field-input\" value=\"192.168.1.100\" aria-describedby=\"ds-field-help\"/><span class=\"ds-field-help\" id=\"ds-field-help\">修改后请确认能够通过其他方式恢复设备地址。</span></label>",
+      "css": ".ds-field{display:block;max-width:480px;font:400 16px/24px \"Android sans-serif\",\"Noto Sans CJK SC\",sans-serif}.ds-field-label{display:inline-block;padding:0 4px;transform:translateY(10px);background:#FFFFFF;color:#41535E;font-size:12px;line-height:16px}.ds-field-input{display:block;box-sizing:border-box;width:100%;min-height:56px;padding:12px 16px;border:1px solid #72838E;border-radius:4px;background:transparent;color:#101C23;font:inherit}.ds-field-input:hover{border-color:#101C23}.ds-field-input:focus{outline:none;border:2px solid #225C89;padding:11px 15px}.ds-field-input:focus-visible{outline:3px solid #A9CBE5;outline-offset:2px}.ds-field-help{display:block;padding:4px 16px 0;color:#41535E;font-size:12px;line-height:18px}"
+    },
+    {
+      "name": "Filter Chips",
+      "kind": "chip",
+      "refersTo": "filter-chip",
+      "description": "设备或主题选择；选中项使用次级容器，保留文字标签。",
+      "html": "<div class=\"ds-filter-set\" role=\"group\" aria-label=\"主题\"><button class=\"ds-filter-chip\" type=\"button\" aria-pressed=\"false\">跟随系统</button><button class=\"ds-filter-chip ds-filter-selected\" type=\"button\" aria-pressed=\"true\">浅色</button><button class=\"ds-filter-chip\" type=\"button\" aria-pressed=\"false\">深色</button></div>",
+      "css": ".ds-filter-set{display:flex;flex-wrap:wrap;gap:8px}.ds-filter-chip{min-height:48px;padding:0 16px;border:1px solid #C5D0D7;border-radius:8px;background:transparent;color:#41535E;font:500 14px/20px \"Android sans-serif\",\"Noto Sans CJK SC\",sans-serif;cursor:pointer}.ds-filter-chip:hover{background:rgba(16,28,35,.08)}.ds-filter-chip:focus-visible{outline:3px solid #A9CBE5;outline-offset:2px}.ds-filter-selected{background:#DCE5EA;color:#101C23;border-color:transparent}"
+    },
+    {
+      "name": "Info Banner",
+      "kind": "custom",
+      "refersTo": "info-banner",
+      "description": "连接风险与能力说明；放在相关字段或操作之前，不使用警告色制造恐慌。",
+      "html": "<div class=\"ds-info-banner\" role=\"note\"><svg class=\"ds-info-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"/><path d=\"M12 11v6M12 7v.2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg><p class=\"ds-info-text\">修改网络参数可能中断当前连接。请确保能够通过其他方式恢复设备地址。</p></div>",
+      "css": ".ds-info-banner{display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;background:#DCE5EA;color:#101C23}.ds-info-icon{flex:0 0 24px;width:24px;height:24px}.ds-info-text{margin:0;font:400 14px/21px \"Android sans-serif\",\"Noto Sans CJK SC\",sans-serif}"
+    },
+    {
+      "name": "Inline Error",
+      "kind": "custom",
+      "refersTo": "error-banner",
+      "description": "字段级或操作级失败；保留错误文案和可选重试动作。",
+      "html": "<div class=\"ds-error-banner\" role=\"alert\"><svg class=\"ds-error-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"/><path d=\"M12 7v6M12 17v.2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg><p class=\"ds-error-text\">网络写入能力尚未确认，不能直接写入。请先保存草稿或使用设备网页。</p><button class=\"ds-error-retry\" type=\"button\">重试</button></div>",
+      "css": ".ds-error-banner{display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;background:#FFDAD6;color:#410002}.ds-error-icon{flex:0 0 24px;width:24px;height:24px}.ds-error-text{flex:1;margin:0;font:400 14px/21px \"Android sans-serif\",\"Noto Sans CJK SC\",sans-serif}.ds-error-retry{min-height:48px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:#BA1A1A;font:500 14px/20px \"Android sans-serif\",\"Noto Sans CJK SC\",sans-serif;cursor:pointer}.ds-error-retry:hover{background:rgba(186,26,26,.08)}.ds-error-retry:focus-visible{outline:3px solid #BA1A1A;outline-offset:2px}"
+    },
+    {
+      "name": "Bottom Navigation",
+      "kind": "nav",
+      "refersTo": "navigation-bar",
+      "description": "五个一级目的地；详情页隐藏，选中态同时使用图标填充与文字颜色。",
+      "html": "<nav class=\"ds-nav\" aria-label=\"主导航\"><button class=\"ds-nav-item ds-nav-active\" type=\"button\" aria-current=\"page\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"12\" rx=\"2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"/><path d=\"M8 20h8M12 16v4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"/></svg><span>设备</span></button><button class=\"ds-nav-item\" type=\"button\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"/><circle cx=\"12\" cy=\"12\" r=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"/></svg><span>识别</span></button><button class=\"ds-nav-item\" type=\"button\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"/><path d=\"m8 12 3 3 5-6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg><span>白名单</span></button><button class=\"ds-nav-item\" type=\"button\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 3h9l4 4v14H6V3Z M14 3v5h5 M9 12h7 M9 16h7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linejoin=\"round\"/></svg><span>规则</span></button><button class=\"ds-nav-item\" type=\"button\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"5\" cy=\"12\" r=\"1.6\" fill=\"currentColor\"/><circle cx=\"12\" cy=\"12\" r=\"1.6\" fill=\"currentColor\"/><circle cx=\"19\" cy=\"12\" r=\"1.6\" fill=\"currentColor\"/></svg><span>更多</span></button></nav>",
+      "css": ".ds-nav{display:flex;align-items:stretch;background:#FFFFFF;border-top:1px solid #C5D0D7;padding:0 4px}.ds-nav-item{display:flex;flex:1;min-width:0;min-height:64px;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:4px 0;border:0;background:transparent;color:#41535E;font:500 12px/16px \"Android sans-serif\",\"Noto Sans CJK SC\",sans-serif;cursor:pointer}.ds-nav-item svg{width:24px;height:24px}.ds-nav-item:hover{background:rgba(34,92,137,.08)}.ds-nav-item:focus-visible{outline:3px solid #A9CBE5;outline-offset:-3px;border-radius:12px}.ds-nav-active{color:#225C89}.ds-nav-active svg{background:#D6E6F2;border-radius:16px;padding:2px;box-sizing:content-box}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Field Instrument",
+    "overview": "这是一套为现场单机调试而生的视觉系统：像一台可靠的工业仪表，而不是营销仪表盘。设备台账是工作台，状态、参数与操作直接围绕真实相机组织。界面以 Android Material 3 为基础，用冷纸蓝背景、深工业蓝动作、石板色文字和克制的琥珀色提示建立清晰层级；信息密度可以高，但每一屏只突出一个主要任务。\n\n应用采用原生 Compose 组件、中文技术词汇和熟悉的手势导航。顶部栏、列表、字段、对话框与底部导航遵循平台预期；没有装饰性主视觉、虚构指标或游戏化元素。浅色与深色是两套语义配色，不是简单反色。Android 12 及以上可选系统动态取色，默认关闭以保留工业蓝身份。\n\n- 设备优先：列表项直接呈现名称、地址、SN、固件与文字状态。\n- 操作诚实：本地草稿、设备写入、离线、未检测与不支持必须可区分。\n- 克制用色：蓝色承担主动作与在线状态，琥珀色仅承担检测中或注意事项。\n- 触控优先：交互目标至少 48dp，关键表单支持大字体与系统返回。\n- 平台原生：Material 3 语义色、标准图标、Snackbar 与确认对话框。",
+    "keyCharacteristics": [
+      "设备优先：列表项直接呈现名称、地址、SN、固件与文字状态。",
+      "操作诚实：本地草稿、设备写入、离线、未检测与不支持必须可区分。",
+      "克制用色：蓝色承担主动作与在线状态，琥珀色仅承担检测中或注意事项。",
+      "触控优先：交互目标至少 48dp，关键表单支持大字体与系统返回。",
+      "平台原生：Material 3 语义色、标准图标、Snackbar 与确认对话框。"
+    ],
+    "rules": [
+      {
+        "name": "The Signal Color Rule",
+        "body": "蓝色不是背景装饰；它标记主动作、在线与选中。琥珀色不用于普通成功态或品牌装饰，红色不用于中性提示。",
+        "section": "colors"
+      },
+      {
+        "name": "The Text Status Rule",
+        "body": "状态不得只靠颜色：在线、离线、检测中、异常、未检测均保留中文标签。动态取色开启后同样保留语义映射。",
+        "section": "colors"
+      },
+      {
+        "name": "The Compact Hierarchy Rule",
+        "body": "页面标题从 Title Large 起步；不通过放大字号制造重点。列表名称使用 Title Medium，辅助信息降到 Body Medium 或 Body Small。",
+        "section": "typography"
+      },
+      {
+        "name": "The Scale-Safe Rule",
+        "body": "使用 sp 与 Compose 文本自动换行，不截断 IP、SN 或错误说明。大字体下优先纵向扩展，不压缩 48dp 触控区域。",
+        "section": "typography"
+      },
+      {
+        "name": "The Working List Rule",
+        "body": "首屏空间优先给设备台账与检索，不放装饰性主视觉或大号指标卡。配置页将设备名、地址与状态放在表单之前，警告紧邻受影响操作。",
+        "section": "layout"
+      },
+      {
+        "name": "The Reachable Action Rule",
+        "body": "主要添加动作使用 FAB，表单主次动作全宽排列；危险或不可逆操作必须进入确认对话框。交互目标不小于 48dp，图标按钮仍保留内容描述。应用未定义平板分栏或 Web 断点，当前文档不虚构断点。",
+        "section": "layout"
+      },
+      {
+        "name": "The Tonal Depth Rule",
+        "body": "静态表面靠色相与明度分层；只有 Material 3 原生控件在菜单、对话框或按下状态提供其框架默认深度。",
+        "section": "elevation-depth"
+      },
+      {
+        "name": "The Native Silhouette Rule",
+        "body": "不引入异形卡片、斜切、描边徽章或装饰性裁剪。设备状态用标准 AssistChip 轮廓，主要操作用标准按钮轮廓。",
+        "section": "shapes"
+      },
+      {
+        "name": "The Separate Writes Rule",
+        "body": "“保存草稿”与“保存到设备”必须保持独立、可见。任何设备结果都不得用本地保存提示代替。",
+        "section": "components"
+      },
+      {
+        "name": "The Explain the Fallback Rule",
+        "body": "能力未知或不支持时，说明原因并提供设备网页入口；不可只留一个失效按钮。",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do 使用 frontmatter 中的语义色，让浅色、深色和动态色共享同一状态含义。",
+      "Do 用文字与图标共同表达在线、离线、检测中、异常和未检测。",
+      "Do 为图标按钮提供内容描述，并保持至少 48dp 的交互目标。",
+      "Do 将本地草稿、设备写入、能力未知与失败分成不同的文案和状态。",
+      "Do 让错误信息靠近相关字段或操作，并给出可执行的下一步。"
+    ],
+    "donts": [
+      "Don't 添加装饰性主视觉、虚构遥测、渐变横幅或游戏化元素。",
+      "Don't 单独用颜色表示设备状态，或把琥珀色当作普通成功色。",
+      "Don't 用本地保存成功提示冒充设备写入成功。",
+      "Don't 为设备卡片、字段或按钮发明项目自定义阴影、圆角或字体。",
+      "Don't 删除失败原因、确认步骤或网页兜底入口。",
+      "Don't 在启用动态取色时丢失“未检测”“不支持”与错误之间的语义区别。"
+    ]
+  }
+}

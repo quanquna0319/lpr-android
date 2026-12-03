@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">一体机配置工具</string>
+    <string name="nav_devices">设备</string>
+    <string name="nav_recognition">识别</string>
+    <string name="nav_whitelist">白名单</string>
+    <string name="nav_rules">规则</string>
+    <string name="nav_more">更多</string>
+    <string name="device_search_hint">按停车场、SN 检索设备</string>
+    <string name="add_device">添加设备</string>
+    <string name="no_devices">还没有设备</string>
+    <string name="no_devices_body">添加相机 IP 后即可读取网络参数、保存配置草稿或打开设备网页。</string>
+    <string name="load_demo">载入演示数据</string>
+    <string name="save_local">保存草稿</string>
+    <string name="apply_device">应用到设备</string>
+    <string name="open_device_web">打开设备网页</string>
+    <string name="confirm">确认</string>
+    <string name="cancel">取消</string>
+    <string name="delete">删除</string>
+    <string name="edit">编辑</string>
+    <string name="save">保存</string>
+    <string name="retry">重试</string>
+    <string name="back">返回</string>
+    <string name="status_unknown">未检测</string>
+    <string name="status_online">在线</string>
+    <string name="status_offline">离线</string>
+    <string name="status_checking">检测中</string>
+    <string name="local_draft">本地草稿</string>
+    <string name="device_confirmed">设备已确认</string>
+    <string name="web_fallback">网页完成</string>
+    <string name="unsupported">当前型号不支持或协议未确认</string>
+</resources>
