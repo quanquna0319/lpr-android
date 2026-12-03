@@ -3,9 +3,10 @@ package com.lpr.fieldconfig.data.repository
 import com.lpr.fieldconfig.data.AppDatabase
 import com.lpr.fieldconfig.data.Device
 import com.lpr.fieldconfig.data.WhitelistEntry
+import com.lpr.fieldconfig.data.net.FallbackWhitelistClient
+import com.lpr.fieldconfig.data.net.WhitelistClient
 import com.lpr.fieldconfig.data.net.CameraWhitelistRecord
 import com.lpr.fieldconfig.data.net.VzCredentials
-import com.lpr.fieldconfig.data.net.VzPrivateWhitelistClient
 import com.lpr.fieldconfig.data.net.VzResult
 import com.lpr.fieldconfig.domain.CapabilityState
 import com.lpr.fieldconfig.domain.DeviceCapability
@@ -31,7 +32,7 @@ import java.time.format.ResolverStyle
 class WhitelistSyncService(
     private val database: AppDatabase,
     private val deviceRepository: DeviceRepository,
-    private val client: VzPrivateWhitelistClient = VzPrivateWhitelistClient(),
+    private val client: WhitelistClient = FallbackWhitelistClient(),
 ) {
     private val dao get() = database.whitelistDao()
 

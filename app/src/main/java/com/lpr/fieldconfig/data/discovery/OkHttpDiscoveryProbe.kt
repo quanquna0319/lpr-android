@@ -49,8 +49,7 @@ class OkHttpDiscoveryProbe : HttpDiscoveryProbe {
 
         val hardware = get("/vb.htm?gethwinfo")
         val hardwareOk = hardware.first == 200 &&
-            hardware.second?.startsWith("OK=", ignoreCase = true) == true &&
-            hardware.third
+            isHardwareInfoOk(hardware.second)
         if (!hardwareOk) {
             return@withContext HttpProbeResult(
                 httpStatus = hardware.first,

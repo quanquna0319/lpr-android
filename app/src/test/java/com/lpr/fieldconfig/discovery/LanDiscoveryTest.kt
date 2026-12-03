@@ -6,7 +6,9 @@ import com.lpr.fieldconfig.data.discovery.OkHttpDiscoveryProbe
 import com.lpr.fieldconfig.data.discovery.discoveryTargets
 import com.lpr.fieldconfig.data.discovery.isScannableIpv4
 import com.lpr.fieldconfig.data.discovery.parseDiscoveryFirmware
+import com.lpr.fieldconfig.data.discovery.parseHardwareInfo
 import com.lpr.fieldconfig.data.discovery.parseMulticastAnnouncement
+import com.lpr.fieldconfig.data.discovery.isHardwareInfoOk
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -78,6 +80,20 @@ class LanDiscoveryTest {
     }
 
     @Test
+    fun hardwareInfoParserReadsRealFirmwareFormat() {
+        val body = "OK gethwinfo=00:12:34:56:78:9a^1234abcd-00112233^01^CAM-01^12.1.2.53^2023-10-25 19:02:15^202310250"
+        assertTrue(isHardwareInfoOk(body))
+        val identity = parseHardwareInfo(body)
+        assertNotNull(identity)
+        assertEquals("00:12:34:56:78:9a", identity!!.mac)
+        assertEquals("1234ABCD-00112233", identity.serialNumber)
+        assertEquals("CAM-01", identity.deviceName)
+        assertEquals("12.1.2.53", identity.firmware?.text)
+        assertEquals("202310250", identity.build)
+        assertNull(parseHardwareInfo("OK gethwinfo=broken"))
+    }
+
+    @Test
     fun firmwareParserAcceptsKnownShapesOnly() {
         assertEquals("1.2.3.53", parseDiscoveryFirmware("softwareversion:1.2.3.53")?.text)
         assertEquals("2.4.6.8", parseDiscoveryFirmware("{\"firmware\":\"2.4.6.8\"}")?.text)
@@ -86,14 +102,13 @@ class LanDiscoveryTest {
     }
 
     @Test
-    fun httpProbeConfirmsOnlyHardwareInfoWithCookie() = runBlocking {
+    fun httpProbeConfirmsRealFirmwareHardwareInfo() = runBlocking {
         val server = MockWebServer()
         server.start()
         try {
             server.enqueue(
                 MockResponse().setResponseCode(200)
-                    .setBody("OK=loopback")
-                    .addHeader("Set-Cookie", "session=loopback; Path=/"),
+                    .setBody("OK gethwinfo=00:12:34:56:78:9a^1234abcd-00112233^01^CAM-01^12.1.2.53^2023-10-25 19:02:15^202310250"),
             )
             server.enqueue(MockResponse().setResponseCode(200).setBody("softwareversion:1.2.3.53"))
 
@@ -104,8 +119,8 @@ class LanDiscoveryTest {
             )
 
             assertTrue(result.gethwinfoOk)
-            assertTrue(result.setCookiePresent)
-            assertEquals("1.2.3.53", result.firmware?.text)
+            assertEquals("CAM-01", parseHardwareInfo(result.gethwinfoBody)?.deviceName)
+            assertEquals("12.1.2.53", parseHardwareInfo(result.gethwinfoBody)?.firmware?.text)
             assertEquals("/vb.htm?gethwinfo", server.takeRequest().path)
             assertEquals("/vb.htm?paratest=softwareversion", server.takeRequest().path)
         } finally {
@@ -118,7 +133,7 @@ class LanDiscoveryTest {
         val server = MockWebServer()
         server.start()
         try {
-            server.enqueue(MockResponse().setResponseCode(200).setBody("OK=loopback"))
+            server.enqueue(MockResponse().setResponseCode(200).setBody("NG gethwinfo=broken"))
 
             val result = OkHttpDiscoveryProbe().probe(
                 host = server.url("/").host,

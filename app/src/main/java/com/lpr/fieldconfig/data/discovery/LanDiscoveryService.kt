@@ -5,6 +5,7 @@ import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -56,7 +57,8 @@ class LanDiscoveryService(
             warnings += "未检测到 Wi-Fi/以太网局域网，仅尝试种子地址"
         }
         val targets = discoveryTargets(network, config.seedHosts)
-        val total = targets.size
+        val probePorts = config.httpProbePorts.distinct().filter { it in 1..65535 }
+        val total = targets.size * probePorts.size.coerceAtLeast(1)
         if (total == 0) warnings += "没有可扫描的局域网地址"
 
         val finished = withTimeoutOrNull(config.totalTimeoutMs) {
@@ -99,47 +101,67 @@ class LanDiscoveryService(
                 }
 
                 val scanner = async {
-                    targets.forEach { host ->
-                        ensureActive()
-                        val now = System.currentTimeMillis()
-                        val result = try {
-                            httpProbe.probe(host, 80, config)
-                        } catch (t: CancellationException) {
-                            throw t
-                        } catch (t: Exception) {
-                            HttpProbeResult(error = t.message)
-                        }
-                        val count = scanned.incrementAndGet()
-                        emit(DiscoveryEvent.Progress(count, total, cameras.size))
-                        if (result.gethwinfoOk) {
-                            val evidences = buildList {
-                                if (result.httpStatus != null) {
-                                    add(
-                                        DiscoveryEvidence.HardwareInfoOk(
-                                            httpStatus = result.httpStatus,
-                                            body = result.gethwinfoBody.orEmpty(),
-                                            setCookiePresent = result.setCookiePresent,
-                                            atMillis = now,
-                                        ),
-                                    )
-                                }
-                                if (result.firmware != null) {
-                                    add(DiscoveryEvidence.Firmware(result.firmware, result.firmwareBody.orEmpty(), now))
-                                }
+                    val jobs = buildList {
+                        targets.forEach { host ->
+                            probePorts.forEach { port ->
+                                add(host to port)
                             }
-                            val confirmed = DiscoveredCamera(
-                                key = cameraKey(host, 80),
-                                host = host,
-                                port = 80,
-                                confidence = DiscoveryConfidence.CONFIRMED,
-                                evidences = evidences,
-                                firmware = result.firmware,
-                                firstSeenAtMillis = now,
-                            )
-                            val merged = merge(cameras, confirmed)
-                            emit(DiscoveryEvent.CandidateUpdated(merged))
+                        }
+                    }.let { pairs ->
+                        Channel<Pair<String, Int>>(Channel.UNLIMITED).apply {
+                            pairs.forEach { trySend(it) }
+                            close()
                         }
                     }
+                    val workers = (1..config.httpConcurrency.coerceAtLeast(1)).map {
+                        async {
+                            for ((host, port) in jobs) {
+                                ensureActive()
+                                val now = System.currentTimeMillis()
+                                val result = try {
+                                    httpProbe.probe(host, port, config)
+                                } catch (t: CancellationException) {
+                                    throw t
+                                } catch (t: Exception) {
+                                    HttpProbeResult(error = t.message)
+                                }
+                                val count = scanned.incrementAndGet()
+                                emit(DiscoveryEvent.Progress(count, total, cameras.size))
+                                if (result.gethwinfoOk) {
+                                    val identity = parseHardwareInfo(result.gethwinfoBody)
+                                    val evidences = buildList {
+                                        if (result.httpStatus != null) {
+                                            add(
+                                                DiscoveryEvidence.HardwareInfoOk(
+                                                    httpStatus = result.httpStatus,
+                                                    body = result.gethwinfoBody.orEmpty(),
+                                                    setCookiePresent = result.setCookiePresent,
+                                                    atMillis = now,
+                                                ),
+                                            )
+                                        }
+                                        if (result.firmware != null) {
+                                            add(DiscoveryEvidence.Firmware(result.firmware, result.firmwareBody.orEmpty(), now))
+                                        }
+                                    }
+                                    val confirmed = DiscoveredCamera(
+                                        key = cameraKey(host, port),
+                                        host = host,
+                                        port = port,
+                                        confidence = DiscoveryConfidence.CONFIRMED,
+                                        evidences = evidences,
+                                        firmware = identity?.firmware ?: result.firmware,
+                                        name = identity?.deviceName,
+                                        serial = identity?.serialNumber,
+                                        firstSeenAtMillis = now,
+                                    )
+                                    val merged = merge(cameras, confirmed)
+                                    emit(DiscoveryEvent.CandidateUpdated(merged))
+                                }
+                            }
+                        }
+                    }
+                    workers.awaitAll()
                 }
 
                 awaitAll(listener, scanner)
@@ -164,6 +186,7 @@ class LanDiscoveryService(
                                 HttpProbeResult(error = t.message)
                             }
                             if (result.gethwinfoOk) {
+                                val identity = parseHardwareInfo(result.gethwinfoBody)
                                 val confirmed = DiscoveredCamera(
                                     key = cameraKey(host, hint.port),
                                     host = host,
@@ -178,9 +201,9 @@ class LanDiscoveryService(
                                         ),
                                         result.firmware?.let { DiscoveryEvidence.Firmware(it, result.firmwareBody.orEmpty(), now) },
                                     ),
-                                    firmware = result.firmware,
-                                    name = hint.name,
-                                    serial = hint.serial,
+                                    firmware = identity?.firmware ?: result.firmware,
+                                    name = identity?.deviceName ?: hint.name,
+                                    serial = identity?.serialNumber ?: hint.serial,
                                     firstSeenAtMillis = now,
                                 )
                                 val merged = merge(cameras, confirmed)

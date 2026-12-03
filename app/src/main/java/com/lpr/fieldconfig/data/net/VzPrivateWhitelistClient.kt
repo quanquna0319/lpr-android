@@ -1,5 +1,6 @@
 package com.lpr.fieldconfig.data.net
 
+import com.lpr.fieldconfig.data.discovery.isHardwareInfoOk
 import com.lpr.fieldconfig.data.Device
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -153,7 +154,7 @@ class VzPrivateWhitelistClient(
         .readTimeout(12, TimeUnit.SECONDS)
         .build(),
     cookieJar: CookieJar = InMemoryCookieJar(),
-) {
+) : WhitelistClient {
     private val client = baseClient.newBuilder()
         .cookieJar(cookieJar)
         .followRedirects(false)
@@ -161,11 +162,11 @@ class VzPrivateWhitelistClient(
         .build()
     private val formMediaType = "application/x-www-form-urlencoded".toMediaType()
 
-    suspend fun readAll(device: Device, credentials: VzCredentials): VzResult<List<CameraWhitelistRecord>> =
+    override suspend fun readAll(device: Device, credentials: VzCredentials): VzResult<List<CameraWhitelistRecord>> =
         withSession(device, credentials) { session -> readAll(session) }
 
     /** Replaces the complete camera list. Callers must confirm this destructive operation. */
-    suspend fun replaceAll(
+    override suspend fun replaceAll(
         device: Device,
         credentials: VzCredentials,
         records: List<CameraWhitelistRecord>,
@@ -186,7 +187,7 @@ class VzPrivateWhitelistClient(
         }
     }
 
-    suspend fun deletePlates(
+    override suspend fun deletePlates(
         device: Device,
         credentials: VzCredentials,
         plates: List<String>,
@@ -251,7 +252,7 @@ class VzPrivateWhitelistClient(
             .build()
         client.newCall(hardwareRequest).await().use { response ->
             val body = response.body?.string().orEmpty()
-            if (response.code != 200 || !body.startsWith("OK=") || !response.headers("Set-Cookie").any()) {
+            if (response.code != 200 || !isHardwareInfoOk(body)) {
                 throw ProtocolException("设备硬件信息/会话初始化失败")
             }
         }
@@ -509,6 +510,5 @@ class VzPrivateWhitelistClient(
     }
 }
 
-private fun String.canonicalPlate(): String = trim().lowercase(Locale.ROOT)
 
 internal class ProtocolException(message: String) : IOException(message)

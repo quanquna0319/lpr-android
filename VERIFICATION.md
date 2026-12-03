@@ -6,7 +6,7 @@
 
 ## 结论
 
-1.1.0 已实现相机白名单的私有 BUS 协议读取、逐条合并写入、完整替换、删除与回读验证。协议依据来自对 `VzLPRSDK.dll` 的静态/动态分析，并在独立 mock 相机上完成了 Android 模拟器端到端验证。新增局域网搜索：HTTP 指纹确认 + 被动组播线索，不发送未确认探测报文。
+1.1.0 已实现相机白名单的私有 BUS 协议读取、逐条合并写入、完整替换、删除与回读验证，并新增固件中已确认的网页 `dbopr.php` 白名单通道作为首选传输、BUS 作为回退。协议依据来自对 `VzLPRSDK.dll` 的静态/动态分析与 VZ C3 相机固件提取，并在独立 mock 相机上完成了 Android 模拟器端到端验证。新增局域网搜索：HTTP 指纹确认 + 被动组播线索，不发送未确认探测报文。
 
 **当前证据证明 Android 客户端可以按已复原协议读写 mock 相机白名单；尚未连接真实相机，因此不声称真实设备兼容性已经确认。**
 
@@ -20,7 +20,7 @@ ANDROID_HOME=/vol1/1000/deepseek/破甲/toolchain/android-sdk ./scripts/verify.s
 
 结果：**通过**。
 
-- `testDebugUnitTest`：77 个测试，0 失败，0 错误，0 跳过（新增 `LanDiscoveryTest` 7 项）。
+- `testDebugUnitTest`：83 个测试，0 失败，0 错误，0 跳过（新增 `LanDiscoveryTest` 7 项、`FirmwareHttpWhitelistClientTest` 5 项）。
 - `lintDebug`：0 errors，48 warnings，2 information。
 - `assembleDebug`：通过。
 - `assembleRelease`：通过。
@@ -59,16 +59,17 @@ ANDROID_HOME=/vol1/1000/deepseek/破甲/toolchain/android-sdk ./scripts/verify.s
 
 ## 局域网搜索验证
 
-- 协议证据：反汇编确认 `228.5.6.1` / `228.5.6.2` 与 UDP `22100`，但探测报文未确认；因此实现只做被动监听 + HTTP 指纹确认，不发送伪造探测报文。
+- 协议证据：反汇编确认 `228.5.6.1` / `228.5.6.2` 与 UDP `22100`，但探测报文未确认；相机固件进一步证明内部存在硬件信息组播实现（`CHwInfoMulticast`、`228.5.6.4`），但报文字段仍未复原。因此实现只做被动监听 + HTTP 指纹确认，不发送伪造探测报文。
 - 单元测试：`LanDiscoveryTest` 覆盖 /24 枚举、私网过滤、合成 `VS`/`VZ` 报文解析、畸形包拒绝、固件字段解析、MockWebServer 双端点指纹确认与无 Cookie 拒绝。
-- 候选状态：只有 `GET /vb.htm?gethwinfo` 返回 HTTP 200 + `OK=` + `Set-Cookie` 才显示“HTTP 指纹已确认”；组播线索保持“组播线索·未确认”，入台账后状态仍为“未知”，直到用户连接检测。
+- 候选状态：只有 `GET /vb.htm?gethwinfo` 返回 HTTP 200 + 合法硬件信息才显示“HTTP 指纹已确认”；组播线索保持“组播线索·未确认”，入台账后状态仍为“未知”，直到用户连接检测。固件真实响应 `OK gethwinfo=...` 与旧 mock `OK=...` 都能解析出 MAC/序列号/名称/固件版本。
 - 未使用真实相机验收：组播解析使用合成报文，HTTP 指纹使用 MockWebServer；不同固件的实际响应仍需现场确认。
 - 能耗与取消：搜索仅由用户点击启动；`MulticastLock` 在 `finally` 释放，退出页面会停止搜索；网络调用随协程取消。
 
 ## 已复原的相机白名单协议
 
-- HTTP 登录：`/vb.htm?gethwinfo` 与 `/login.php`，使用源 SDK 等价的 AES-128-CTR 登录编码。
-- 私有 BUS：原始 TCP，默认端口 `8131`；帧格式为 `56 5a 00 00` + 32 位大端 payload 长度 + JSON，最大 payload `0x7D000`。
+- HTTP 登录：`/vb.htm?gethwinfo` 与 `/login.php`，使用源 SDK 等价的 AES-128-CTR 登录编码；硬件信息识别同时支持固件真实格式 `OK gethwinfo=...` 与旧 mock `OK=...`。
+- 网页白名单（固件证据，首选）：`POST /dbopr.php`，JSON `cmd=white_list_operator`、`id=999999`、`operator_type` = `select_count_by_plate`/`select_fuzzy`/`replace_white_list`/`delete_white_list`，字段 `plate`/`start_pos`/`select_count`/`white_list_rec`/`plates`，`state_code=200` 为成功。写入后均回读验证。
+- 私有 BUS（反汇编证据，回退）：原始 TCP，默认端口 `8131`；帧格式为 `56 5a 00 00` + 32 位大端 payload 长度 + JSON，最大 payload `0x7D000`。
 - 登录握手：`start_login` → `login_authentication`；认证值使用复原的自定义哈希算法生成。
 - 白名单命令：`get_white_list_count`、`select_white_list`、`replace_white_list`、`delete_white_list`。
 - 写入安全：单条写入先读取当前相机列表并合并；完整替换需二次确认；写入后回读一致才标记“已与相机同步”。
@@ -124,6 +125,6 @@ ANDROID_HOME=/vol1/1000/deepseek/破甲/toolchain/android-sdk ./scripts/verify.s
 - `artifacts/whitelist-emulator/release-startup.png`：Release 冷启动截图。
 - `artifacts/whitelist-emulator/release-ui.xml`：Release 冷启动 UI dump。
 - `artifacts/whitelist-emulator/release-crash.log`：Release crash buffer。
-- `app/build/test-results/testDebugUnitTest/`：77 个单元测试结果。
+- `app/build/test-results/testDebugUnitTest/`：83 个单元测试结果。
 - `app/build/reports/lint-results-debug.txt`：Lint 报告。
 - `specs/PROTOCOL_NOTES.md`：协议证据与实现边界。

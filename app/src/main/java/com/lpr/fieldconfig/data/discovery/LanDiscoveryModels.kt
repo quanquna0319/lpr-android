@@ -86,7 +86,8 @@ data class DiscoveryConfig(
     val multicastListenMs: Long = 3_000L,
     val multicastGroups: List<String> = listOf("228.5.6.1", "228.5.6.2"),
     val multicastPort: Int = 22100,
-    val maxMulticastPacketBytes: Int = 512,
+    val maxMulticastPacketBytes: Int = 1024,
+    val httpProbePorts: List<Int> = listOf(80),
     val seedHosts: List<String> = listOf("192.168.1.100"),
 )
 
