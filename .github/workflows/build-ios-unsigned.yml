@@ -1,5 +1,5 @@
 # GitHub Actions 未签名 IPA 工作流。
-// 说明：未签名 IPA 仅用于分发验证，无法安装；Ad Hoc 需要签名材料。
+# 说明：未签名 IPA 仅用于分发验证，无法安装；Ad Hoc 需要签名材料。
 name: Build unsigned iOS IPA
 
 on:
