@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -83,12 +84,28 @@ data class CameraWhitelistRecord(
         put("need_alarm", needAlarm)
     }
 
+    /**
+     * 真机实测（10.0.0.89 / VZ_C 9.1.3.2021111502）：固件把 enable_time / overdue_time 的秒位清零
+     * （提交 "2026-12-04 01:23:45"，回读 "2026-12-04 01:23:00"），但 seg_time_start / seg_time_end
+     * 的秒位完整保留（"07:11:33" 原样返回）。因此这两个日期时间字段只能按分钟比较，
+     * 否则每次写入都必然判定「回读与提交内容不一致」。时段字段仍按秒严格比较。
+     */
     fun sameContent(other: CameraWhitelistRecord): Boolean =
-        enableTime == other.enableTime && overdueTime == other.overdueTime && enable == other.enable &&
+        minutePrecision(enableTime) == minutePrecision(other.enableTime) &&
+            minutePrecision(overdueTime) == minutePrecision(other.overdueTime) && enable == other.enable &&
             segTimeStart == other.segTimeStart && segTimeEnd == other.segTimeEnd && context == other.context &&
             plate.canonicalPlate() == other.plate.canonicalPlate() && needAlarm == other.needAlarm
 
     companion object {
+        /**
+         * Drops the seconds component so firmware-normalized timestamps compare equal.
+         * 固件把 enable_time / overdue_time 的秒位清零，这里统一裁到分钟再比较。
+         */
+        internal fun minutePrecision(value: String): String {
+            val text = value.trim()
+            return if (text.length >= 19 && text[10] == ' ') text.substring(0, 16) else text
+        }
+
         private val DATE_TIME: DateTimeFormatter =
             DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss").withResolverStyle(ResolverStyle.STRICT)
         private val TIME: DateTimeFormatter =
@@ -349,7 +366,8 @@ class VzPrivateWhitelistClient(
             .build()
         client.newCall(request).await().use { response ->
             val body = response.body?.string().orEmpty()
-            if (response.code != 200 || body.trim() != "OK" || !response.headers("Set-Cookie").any()) {
+            // 真机实测：成功只回 body "OK"，失败回 "FAILED"；Set-Cookie 不可作为判据。
+            if (response.code != 200 || body.trim() != "OK") {
                 throw ProtocolException("设备登录失败，请检查用户名、密码和设备时间")
             }
         }
@@ -483,7 +501,12 @@ class VzPrivateWhitelistClient(
             val body = response.requiredObject("body")
             val pageTotal = body.requiredInt("total_count")
             if (pageTotal != total) throw ProtocolException("读取期间设备白名单数量发生变化，请重试")
-            val array = body["dldb_rec"] as? JsonArray ?: throw ProtocolException("设备白名单列表格式错误")
+            // 真机实测：白名单为空时设备返回 "dldb_rec":null 而不是 []。
+            val array = when (val node = body["dldb_rec"]) {
+                null, JsonNull -> JsonArray(emptyList())
+                is JsonArray -> node
+                else -> throw ProtocolException("设备白名单列表格式错误")
+            }
             if (array.size > pageSize) throw ProtocolException("设备返回的白名单分页大小超出请求")
             if (array.isEmpty()) {
                 if (total == 0) break

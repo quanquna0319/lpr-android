@@ -103,6 +103,29 @@ class WhitelistSyncService(
         } catch (_: IllegalArgumentException) {
             return@withLock VzResult.Failed("本机白名单包含无效时间或字段")
         }
+        // 固件的 replace_white_list 是「按车牌合并/更新」语义，不会删除相机里多出来的车牌
+        // （真机实测 10.0.0.89：相机 5 条时提交 6 条变 6 条，再用原 5 条替换回去仍是 6 条）。
+        // 所以完整替换必须先读出相机现存列表，把本机没有的车牌显式删掉，否则界面上承诺的
+        // 「删除相机中不在本机列表里的车牌」不会发生，而且随后的回读会因条数不符报
+        // 「白名单已发送，但设备回读与提交内容不一致」。
+        val desired = records.map { Validators.normalizePlate(it.plate) }.toSet()
+        when (val current = client.readAll(context.device, context.credentials)) {
+            is VzResult.Failed -> return@withLock current
+            is VzResult.SentUnverified -> return@withLock VzResult.Failed("设备未确认当前白名单，未执行完整替换")
+            is VzResult.Confirmed -> {
+                val extra = current.value
+                    .map { it.plate }
+                    .filter { Validators.normalizePlate(it) !in desired }
+                    .distinctBy { Validators.normalizePlate(it) }
+                if (extra.isNotEmpty()) {
+                    when (val removal = client.deletePlates(context.device, context.credentials, extra)) {
+                        is VzResult.Failed -> return@withLock removal
+                        is VzResult.SentUnverified -> return@withLock VzResult.Failed("设备未确认多余白名单的删除结果")
+                        is VzResult.Confirmed -> Unit
+                    }
+                }
+            }
+        }
         when (val write = client.replaceAll(context.device, context.credentials, records)) {
             is VzResult.Failed -> write
             is VzResult.SentUnverified -> VzResult.Failed("设备未确认白名单写入")

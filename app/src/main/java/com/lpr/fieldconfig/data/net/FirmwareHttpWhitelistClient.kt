@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -196,7 +197,9 @@ class FirmwareHttpWhitelistClient(
             .build()
         client.newCall(request).await().use { response ->
             val body = response.body?.string().orEmpty()
-            if (response.code != 200 || body.trim() != "OK" || !response.headers("Set-Cookie").any()) {
+            // 真机实测：登录成功只回 HTTP 200 + body "OK"；Set-Cookie 时有时无，
+            // 失败则回 body "FAILED" + Set-Cookie: sessionID=0。判据只能用 body。
+            if (response.code != 200 || body.trim() != "OK") {
                 throw ProtocolException("设备登录失败，请检查用户名、密码和设备时间")
             }
         }
@@ -232,7 +235,12 @@ class FirmwareHttpWhitelistClient(
             }
             val pageTotal = response["total_count"]?.asIntOrNull() ?: total
             if (pageTotal != total) throw ProtocolException("读取期间设备白名单数量发生变化，请重试")
-            val array = response["dldb_rec"] as? JsonArray ?: throw ProtocolException("设备白名单列表格式错误")
+            // 真机实测：白名单为空时设备返回 "dldb_rec":null 而不是 []。
+            val array = when (val node = response["dldb_rec"]) {
+                null, JsonNull -> JsonArray(emptyList())
+                is JsonArray -> node
+                else -> throw ProtocolException("设备白名单列表格式错误")
+            }
             if (array.size > pageSize) throw ProtocolException("设备返回的白名单分页大小超出请求")
             if (array.isEmpty()) {
                 if (total == 0) break

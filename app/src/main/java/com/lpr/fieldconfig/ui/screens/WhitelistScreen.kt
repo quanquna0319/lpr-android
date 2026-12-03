@@ -471,7 +471,9 @@ fun WhitelistScreen(
                 }
                 else -> LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(16.dp),
+                    // 底部留出 FAB 高度：否则「新增」浮动按钮会压住最后一条卡片，
+                    // 真机/模拟器上最后一条的写入与删除图标点不到。
+                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(visibleEntries, key = { it.id }) { entry ->

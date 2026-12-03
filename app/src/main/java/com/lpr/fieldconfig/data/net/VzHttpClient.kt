@@ -375,6 +375,7 @@ class VzHttpClient(
         }
         var currentRequest = authenticated(request, credentials)
         var response: Response? = null
+        var reloggedIn = false
         try {
             response = client.newCall(currentRequest).await()
             if ((response.code == 401 || response.code == 403) && credentials != null) {
@@ -382,13 +383,30 @@ class VzHttpClient(
                 response = null
                 first.close()
                 if (!login(device, credentials)) return@withContext VzResult.Failed("设备登录失败")
+                reloggedIn = true
                 currentRequest = authenticated(request, credentials)
                 response = client.newCall(currentRequest).await()
             }
             if (!response.isSuccessful) {
                 return@withContext VzResult.Failed("设备返回 HTTP " + response.code)
             }
-            val body = response.body?.string().orEmpty()
+            var body = response.body?.string().orEmpty()
+            // 真机实测（10.0.0.89 / VZ_C 9.1.3.2021111502）：未登录访问任何 /vb.htm 或 /avsjson.php
+            // 都返回 HTTP 200 + 一段 "TimeOut / PleaseRelogging" HTML，而不是 401/403。只按状态码
+            // 判定永远不会触发登录，导致「检测设备能力」把在线设备误报成「未确认配置能力」。
+            if (credentials != null && !reloggedIn && isSessionTimeout(body)) {
+                response.close()
+                response = null
+                if (!login(device, credentials)) return@withContext VzResult.Failed("设备登录失败")
+                reloggedIn = true
+                currentRequest = authenticated(request, credentials)
+                response = client.newCall(currentRequest).await()
+                if (!response.isSuccessful) {
+                    return@withContext VzResult.Failed("设备返回 HTTP " + response.code)
+                }
+                body = response.body?.string().orEmpty()
+                if (isSessionTimeout(body)) return@withContext VzResult.Failed("设备登录后仍未确认会话")
+            }
             if (explicitFailure(body)) return@withContext VzResult.Failed("设备拒绝了操作")
             when (val parsed = parser(body)) {
                 is ParseOutcome.Value -> VzResult.Confirmed(parsed.value)
@@ -431,7 +449,8 @@ class VzHttpClient(
             client.newCall(request).await().use { response ->
                 if (response.code != 200) return false
                 val text = response.body?.string().orEmpty()
-                text.trim() == "OK" && response.headers("Set-Cookie").any()
+                // 真机实测：成功回 "OK"，失败回 "FAILED"；不能用 Set-Cookie 判定。
+                text.trim() == "OK"
             }
         } catch (error: CancellationException) {
             throw error
@@ -738,6 +757,15 @@ class VzHttpClient(
 
     private fun NetworkConfig.matches(other: NetworkConfig): Boolean =
         ip == other.ip && netmask == other.netmask && gateway == other.gateway && dns == other.dns && httpPort == other.httpPort
+
+    /**
+     * 真机实测：未登录时固件返回 200 + <HTML><HEAD><TITLE>TimeOut</TITLE>...PleaseRelogging.，
+     * 既不是 401 也不是 403，必须靠正文识别才能触发补登录。
+     */
+    private fun isSessionTimeout(body: String): Boolean {
+        val text = body.lowercase()
+        return text.contains("timeout") || text.contains("pleaserelogging")
+    }
 
     private fun explicitSuccess(body: String): Boolean {
         val trimmed = body.trim().trim('"')

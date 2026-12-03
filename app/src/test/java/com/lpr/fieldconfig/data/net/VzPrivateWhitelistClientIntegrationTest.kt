@@ -227,7 +227,9 @@ class VzPrivateWhitelistClientIntegrationTest {
 
         // request() 现在按 cmd/type 与 operator_type 匹配响应，不再校验 module；
         // 单帧假服务器在下一帧读到 EOF，因此断言 I/O 失败而非模块不匹配。
-        assertFailure(result, "EOFException")
+        // 注意：EOF 在不同平台的异常文案不同（Windows 上是
+        // SocketException: 你的主机中的软件中止了一个已建立的连接），因此只断言统一的 I/O 前缀。
+        assertFailure(result, "设备私有 BUS I/O 失败")
         assertEquals(1, requests.get(10, TimeUnit.SECONDS).size)
     }
 

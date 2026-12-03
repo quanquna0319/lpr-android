@@ -9,8 +9,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +53,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lpr.fieldconfig.data.Device
@@ -124,7 +129,8 @@ fun DevicesScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(16.dp),
+                    // 底部留出 FAB 高度：「添加设备」按钮会压住最后一条设备卡片的编辑/删除图标。
+                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(devices, key = { it.id }) { device ->
@@ -240,7 +246,16 @@ private fun DeviceEditDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "添加设备" else "编辑设备") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 8 个字段在 1080p 竖屏上超出 AlertDialog 高度，账号/密码框会被裁掉且无法滚动。
+            // 限高 + 垂直滚动，保证小屏手机也能填完整。
+            val maxFormHeight = (LocalConfiguration.current.screenHeightDp * 0.58f).dp
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = maxFormHeight)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 if (validation.isNotEmpty()) InlineError(validation.joinToString("；"))
                 FormTextField(name, { name = it }, "设备名称")
                 FormTextField(parkingLot, { parkingLot = it }, "停车场（可选）")
