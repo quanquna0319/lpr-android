@@ -150,7 +150,7 @@ class WhitelistSyncService(
         }
     }
 
-    /** Deletes on the camera first; local rows are removed only after readback confirms absence. */
+    /** Deletes on the camera only; the local row is kept and marked pending so it can be written back explicitly. */
     suspend fun deleteOnCamera(deviceId: Long, plate: String): VzResult<Unit> = WhitelistMutationGate.mutex.withLock {
         val context = context(deviceId, DeviceCapability.WHITELIST_READ, DeviceCapability.WHITELIST_WRITE)
             ?: return@withLock VzResult.Failed("设备不存在、尚未保存登录密码或不支持白名单写入")
@@ -161,7 +161,7 @@ class WhitelistSyncService(
             is VzResult.Confirmed -> {
                 dao.getByDevice(deviceId)
                     .filter { it.plate.equals(normalized, ignoreCase = true) }
-                    .forEach { dao.delete(it) }
+                    .forEach { dao.update(it.copy(syncState = WhitelistSyncState.PENDING, lastSyncedAt = null)) }
                 deviceRepository.markCapability(deviceId, DeviceCapability.WHITELIST_READ, CapabilityState.SUPPORTED)
                 deviceRepository.markCapability(deviceId, DeviceCapability.WHITELIST_WRITE, CapabilityState.SUPPORTED)
                 VzResult.Confirmed(Unit)

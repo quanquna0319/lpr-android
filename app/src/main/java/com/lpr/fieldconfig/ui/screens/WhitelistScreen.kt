@@ -661,7 +661,7 @@ fun WhitelistScreen(
                         if (deviceId == null) {
                             "将删除车牌 " + target.plate + " 的本机白名单记录。"
                         } else {
-                            "可只删除本机记录，或同时从相机删除。相机删除会先发送请求并回读确认；失败时保留本机记录。"
+                            "可只删除本机记录，或仅从相机删除。仅删除相机会先发送请求并回读确认，成功后本机记录保留并标记为待写入相机。"
                         },
                     )
                     if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -705,7 +705,7 @@ fun WhitelistScreen(
                                         dialogError = blocked
                                     } else {
                                         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                                            if (runSync("车牌 " + target.plate + " 已从相机删除并回读确认") {
+                                            if (runSync("车牌 " + target.plate + " 已从相机删除并回读确认，本机记录已保留") {
                                                 syncService.deleteOnCamera(deviceId, target.plate)
                                             }) {
                                                 deleteTarget = null
@@ -715,7 +715,7 @@ fun WhitelistScreen(
                                 }
                             },
                             enabled = !busy,
-                        ) { Text(if (busy) "正在删除…" else "同时删除相机") }
+                        ) { Text(if (busy) "正在删除…" else "仅删除相机") }
                     }
                 }
             },

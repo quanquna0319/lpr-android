@@ -88,7 +88,7 @@ ANDROID_HOME=/vol1/1000/deepseek/破甲/toolchain/android-sdk ./scripts/verify.s
 - 登录握手：`start_login` → `login_authentication`；1.1.3 新固件认证值为 `Base64(HMAC-SHA1(key=encrypt_key, message=signature))`（encrypt_key 默认 `123456789`），并保留旧式 HMAC20 回退。
 - 白名单命令：旧帧 `get_white_list_count`/`select_white_list`/`replace_white_list`/`delete_white_list`；新固件顶层帧 `update_or_add`/`delete`/`select_count`/`select_fuzzy`（`replace_white_list`/`delete_white_list` 作为网页 DP 路径操作符）。
 - 写入安全：单条写入先读取当前相机列表并合并；完整替换需二次确认；写入后回读一致才标记“已与相机同步”。
-- 删除安全：删除后回读，确认目标车牌消失且其他车牌保持不变；失败时保留本机记录。
+- 删除安全：「仅删除本机」只移除本机记录；「仅删除相机」先向相机发删除请求并回读，确认目标车牌消失且其他车牌保持不变后才算成功，成功时本机记录保留并标记为「待写入相机」，失败时本机记录不变。
 - 并发安全：本机白名单编辑与相机同步通过进程内 Mutex 串行化，同步期间锁定本机修改。
 - 地址安全：带凭据的 HTTP 登录仅允许本机/局域网设备地址，禁止公网明文凭据。
 
