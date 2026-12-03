@@ -5,6 +5,7 @@
 - Android 原工程（Kotlin + Compose）保留在 `app/`，其 APK 构建流 `.github/workflows/build-apk.yml` 不受影响。
 - 新增 `ios_app/` 为 Flutter iOS 工程，Bundle ID `com.lpr.fieldconfig.ios`，版本 `1.1.4+6`。
 - `.github/workflows/build-ios-unsigned.yml` 在 macOS runner 上执行 `flutter analyze`、`flutter test`、`flutter build ipa --no-codesign`，并上传未签名 IPA 作为 Actions artifact。
+- `.github/workflows/build-ios-adhoc.yml` 是签名版模板，手动触发；需要 5 个 GitHub Actions Secrets（见 `deliverables/ios/README.md`），配置后可产出可安装的 Ad Hoc IPA。
 - 未签名 IPA **不能安装到 iPhone**。要 Ad Hoc 安装，需要 Apple Developer Program 账号、App ID、Distribution 证书、Ad Hoc 描述文件与设备 UDID。
 
 ## 已移植模块

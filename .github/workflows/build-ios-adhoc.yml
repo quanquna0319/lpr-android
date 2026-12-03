@@ -1,0 +1,134 @@
+# Ad Hoc 签名 IPA 工作流。触发前必须在仓库 Settings → Secrets and variables → Actions 配置下列 Secrets：
+# IOS_CERTIFICATE_P12（base64）、IOS_CERTIFICATE_PASSWORD、IOS_PROVISIONING_PROFILE（base64）、
+# IOS_PROVISIONING_PROFILE_NAME、IOS_TEAM_ID。不要把证书或密码发到聊天里。
+name: Build Ad Hoc iOS IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate signing secrets
+        env:
+          IOS_CERTIFICATE_P12: ${{ secrets.IOS_CERTIFICATE_P12 }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_PROVISIONING_PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+          IOS_PROVISIONING_PROFILE_NAME: ${{ secrets.IOS_PROVISIONING_PROFILE_NAME }}
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -n "${IOS_CERTIFICATE_P12:-}" ]] || missing+=("IOS_CERTIFICATE_P12")
+          [[ -n "${IOS_CERTIFICATE_PASSWORD:-}" ]] || missing+=("IOS_CERTIFICATE_PASSWORD")
+          [[ -n "${IOS_PROVISIONING_PROFILE:-}" ]] || missing+=("IOS_PROVISIONING_PROFILE")
+          [[ -n "${IOS_PROVISIONING_PROFILE_NAME:-}" ]] || missing+=("IOS_PROVISIONING_PROFILE_NAME")
+          [[ -n "${IOS_TEAM_ID:-}" ]] || missing+=("IOS_TEAM_ID")
+          if [[ ${#missing[@]} -gt 0 ]]; then
+            echo "::error::缺少 GitHub Actions Secrets：${missing[*]}"
+            exit 1
+          fi
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.1'
+          cache: true
+
+      - name: Install packages
+        working-directory: ios_app
+        run: flutter pub get
+
+      - name: Analyze
+        working-directory: ios_app
+        run: flutter analyze
+
+      - name: Unit tests
+        working-directory: ios_app
+        run: flutter test
+
+      - name: Import Apple Distribution certificate
+        env:
+          IOS_CERTIFICATE_P12: ${{ secrets.IOS_CERTIFICATE_P12 }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN=ios-adhoc-build.keychain-db
+          KEYCHAIN_PASSWORD=ios-adhoc-build
+          printf '%s' "$IOS_CERTIFICATE_P12" | base64 --decode > /tmp/ios-distribution.p12
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import /tmp/ios-distribution.p12 -k "$KEYCHAIN" -P "$IOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          security find-identity -v -p codesigning "$KEYCHAIN"
+
+      - name: Install Ad Hoc provisioning profile
+        env:
+          IOS_PROVISIONING_PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          printf '%s' "$IOS_PROVISIONING_PROFILE" | base64 --decode > /tmp/adhoc.mobileprovision
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' /dev/stdin <<< "$(security cms -D -i /tmp/adhoc.mobileprovision)")
+          cp /tmp/adhoc.mobileprovision "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+          echo "Installed provisioning profile $PROFILE_UUID"
+
+      - name: Generate export options
+        env:
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          IOS_PROVISIONING_PROFILE_NAME: ${{ secrets.IOS_PROVISIONING_PROFILE_NAME }}
+        run: |
+          set -euo pipefail
+          cat > ios_app/ios/exportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>ad-hoc</string>
+            <key>teamID</key>
+            <string>${IOS_TEAM_ID}</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>codeSignIdentity</key>
+            <string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>com.lpr.fieldconfig.ios</key>
+              <string>${IOS_PROVISIONING_PROFILE_NAME}</string>
+            </dict>
+            <key>stripSwiftSymbols</key>
+            <true/>
+            <key>uploadSymbols</key>
+            <false/>
+          </dict>
+          </plist>
+          PLIST
+          /usr/libexec/PlistBuddy -c Print ios_app/ios/exportOptions.plist
+
+      - name: Build signed Ad Hoc IPA
+        working-directory: ios_app
+        run: |
+          set -euo pipefail
+          # 先用未签名模式产出 archive，再由 xcodebuild 用导入的 Ad Hoc 材料导出签名 IPA。
+          flutter build ios --no-codesign \
+            --build-name 1.1.4 \
+            --build-number 6
+          mkdir -p build/ios/ipa
+          xcodebuild -exportArchive \
+            -archivePath build/ios/archive/Runner.xcarchive \
+            -exportPath build/ios/ipa \
+            -exportOptionsPlist ios/exportOptions.plist
+          ls -lh build/ios/ipa/*.ipa
+
+      - name: Upload signed Ad Hoc IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: lpr-fieldconfig-ios-adhoc-1.1.4
+          path: ios_app/build/ios/ipa/*.ipa
+          if-no-files-found: error
