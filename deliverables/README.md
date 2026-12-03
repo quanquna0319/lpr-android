@@ -13,6 +13,13 @@
 - 更多：配置 JSON 导入导出、设备网页、主题设置、演示数据、关于与限制。
 - Material 3 深浅色、系统返回、edge-to-edge 布局、48 dp 触控目标。
 
+## 下载与 GitHub 自动构建
+
+- GitHub Release（含 APK/源码/校验和）：https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.0
+- 源码仓库：https://github.com/quanquna0319/lpr-android
+- GitHub Actions：每次推送到 main 自动构建并上传 APK artifact；工作流见 `.github/workflows/build-apk.yml`。
+- 本仓库 `deliverables/` 同时保留中文名 APK 和 ASCII 名副本，内容与 Release 一致。
+
 ## 构建
 
 要求：JDK 17、Android SDK Platform 35、Build Tools 35.0.0。Gradle Wrapper 会下载 Gradle 8.11.1。
