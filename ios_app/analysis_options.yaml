@@ -1,0 +1,14 @@
+# 分析器配置：包含 Flutter 推荐 lint，并抑制跨 SDK 版本差异导致的提示。
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - ios/**
+  errors:
+    deprecated_member_use: ignore
+    use_build_context_synchronously: ignore
+
+linter:
+  rules:
+    unnecessary_underscores: false
