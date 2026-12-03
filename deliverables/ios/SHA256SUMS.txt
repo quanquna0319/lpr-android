@@ -1,0 +1,1 @@
+58bd5ceab7b2db4bcea475059b85414f79a7f3609957bde9d5b2177826a9925a  lpr-fieldconfig-ios-unsigned-1.1.4.ipa
