@@ -5,7 +5,7 @@
     <string name="nav_recognition">识别</string>
     <string name="nav_whitelist">白名单</string>
     <string name="nav_rules">规则</string>
-    <string name="nav_more">更多</string>
+    <string name="nav_more">设置</string>
     <string name="device_search_hint">按停车场、SN 检索设备</string>
     <string name="add_device">添加设备</string>
     <string name="no_devices">还没有设备</string>

@@ -17,7 +17,7 @@ Ship an installable Android APK and reproducible source for a Chinese, phone-fir
 
 1. Project builds offline-free with Gradle and produces `app-debug.apk` and a release-signed debug-key APK.
 2. App installs on Android 8+ and runs on an Android 15 phone emulator.
-3. Five bottom destinations: 设备, 识别, 白名单, 规则, 更多.
+3. Five bottom destinations: 设备, 识别, 白名单, 规则, 设置.
 4. Device inventory with manual add/edit/delete, search, status, encrypted optional password storage, and demo-data loader.
 5. Device detail with connection probe, firmware/network read, capability summary, and device-web launcher.
 6. Network editor with IPv4/subnet/DNS/port validation, local draft save, verified read/apply HTTP endpoints, and confirmation before changing IP.

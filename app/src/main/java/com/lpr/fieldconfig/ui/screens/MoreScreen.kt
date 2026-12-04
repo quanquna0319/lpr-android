@@ -10,8 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,7 +58,7 @@ fun MoreScreen(
 
     Scaffold(
         containerColor = Color.Transparent,
-        topBar = { TopAppBar(title = { Text("更多") }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent)) },
+        topBar = { TopAppBar(title = { Text("设置") }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent)) },
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
@@ -125,16 +123,6 @@ fun MoreScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            HorizontalDivider()
-            Text("能力与边界", style = MaterialTheme.typography.titleMedium)
-            BoundaryRow("直接参数", "网络、编码、OSD 等仅在接口探测成功后显示为可用。")
-            BoundaryRow("本地台账", "车牌记录、白名单、规则与草稿保存在本机，可导入/导出 CSV。")
-            BoundaryRow("网页兜底", "设备发现、用户管理、存储、云平台、ETC、升级等使用原厂网页。")
-            BoundaryRow("不执行 Windows DLL", "本应用是 Android 原生实现，不加载附件中的 Windows SDK。")
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Outlined.Lock, contentDescription = "安全")
-                Icon(Icons.Outlined.Info, contentDescription = "说明")
-            }
         }
     }
 
@@ -194,13 +182,5 @@ private fun SettingsRow(
             Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
-private fun BoundaryRow(title: String, body: String) {
-    Column(Modifier.padding(vertical = 6.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall)
-        Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

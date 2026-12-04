@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Devices
-import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Rule
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Visibility
@@ -91,13 +91,16 @@ fun LprApp() {
                     BottomItem(navController, currentRoute, Routes.RECOGNITION, "识别", Icons.Outlined.Visibility)
                     BottomItem(navController, currentRoute, Routes.WHITELIST, "白名单", Icons.Outlined.VerifiedUser)
                     BottomItem(navController, currentRoute, Routes.RULES, "规则", Icons.Outlined.Rule)
-                    BottomItem(navController, currentRoute, Routes.MORE, "更多", Icons.Outlined.MoreHoriz)
+                    BottomItem(navController, currentRoute, Routes.MORE, "设置", Icons.Outlined.Settings)
                 }
             }
         },
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        // 背景层全屏铺满（含状态栏/导航栏区域），内容层再套 Scaffold 内边距，
+        // 避免状态栏下方露出窗口背景白条、与应用背景割裂。
+        Box(modifier = Modifier.fillMaxSize()) {
             com.lpr.fieldconfig.ui.theme.HyperMeshBackground()
+            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             NavHost(
                 navController = navController,
                 startDestination = Routes.DEVICES,
@@ -249,6 +252,7 @@ fun LprApp() {
                     onBack = { navController.popBackStack() },
                     onOpenWeb = { openWeb(entry.arguments?.getString("deviceId")?.toLongOrNull() ?: 0L) },
                 )
+            }
             }
             }
         }
