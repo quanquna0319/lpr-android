@@ -227,6 +227,7 @@ fun LprApp() {
                 RecordDetailScreen(
                     recordId = entry.arguments?.getString("recordId")?.toLongOrNull() ?: 0L,
                     repository = container.plateRepository,
+                    whitelistRepository = container.whitelistRepository,
                     onBack = { navController.popBackStack() },
                 )
             }

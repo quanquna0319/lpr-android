@@ -2,7 +2,9 @@ package com.lpr.fieldconfig.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -12,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val LightColors = lightColorScheme(
@@ -35,6 +38,11 @@ private val LightColors = lightColorScheme(
     onBackground = Slate10,
     surface = androidx.compose.ui.graphics.Color.White,
     onSurface = Slate10,
+    surfaceContainerLowest = androidx.compose.ui.graphics.Color.White,
+    surfaceContainerLow = Color(0xFFEFF4F8),
+    surfaceContainer = Color(0xFFE9F0F5),
+    surfaceContainerHigh = Color(0xFFE1EAF1),
+    surfaceContainerHighest = Color(0xFFD8E4EC),
     surfaceVariant = Color(0xFFE7EEF3),
     onSurfaceVariant = Color(0xFF41535E),
     outline = Color(0xFF72838E),
@@ -62,6 +70,11 @@ private val DarkColors = darkColorScheme(
     onBackground = Slate90,
     surface = Slate20,
     onSurface = Slate90,
+    surfaceContainerLowest = Color(0xFF0B151C),
+    surfaceContainerLow = Color(0xFF16242E),
+    surfaceContainer = Slate20,
+    surfaceContainerHigh = Color(0xFF273B48),
+    surfaceContainerHighest = Color(0xFF304653),
     surfaceVariant = Color(0xFF334651),
     onSurfaceVariant = Color(0xFFBDCAD3),
     outline = Color(0xFF87959F),
@@ -71,9 +84,22 @@ private val DarkColors = darkColorScheme(
 private val AppTypography = Typography(
     titleLarge = TextStyle(fontSize = 22.sp, lineHeight = 28.sp),
     titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
+    titleSmall = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
     bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
     bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp),
+    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 18.sp),
     labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
+    labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 16.sp),
+)
+
+/** 全应用统一圆角：卡片 16dp、弹窗 28dp、输入框/小组件 12dp，避免各页面各自为政。 */
+private val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 @Composable
@@ -89,5 +115,5 @@ fun LprConfigTheme(
         darkTheme -> DarkColors
         else -> LightColors
     }
-    MaterialTheme(colorScheme = colors, typography = AppTypography, content = content)
+    MaterialTheme(colorScheme = colors, typography = AppTypography, shapes = AppShapes, content = content)
 }

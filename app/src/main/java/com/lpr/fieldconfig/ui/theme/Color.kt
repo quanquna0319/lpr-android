@@ -17,3 +17,7 @@ val Red40 = Color(0xFFBA1A1A)
 val Red80 = Color(0xFFFFB4AB)
 val Green40 = Color(0xFF256B45)
 val Green80 = Color(0xFF98D7B4)
+val Green90 = Color(0xFFCDEEDB)
+val Green10 = Color(0xFF0A2A1A)
+
+/** 有效期状态色：有效（绿）走 Green*，临期走 Amber*，已过期走 Red*，与 DESIGN.md 的信号色口径一致。 */

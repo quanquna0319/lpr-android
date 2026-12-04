@@ -5,6 +5,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,9 +37,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -73,12 +77,15 @@ import com.lpr.fieldconfig.domain.DeviceCapability
 import com.lpr.fieldconfig.domain.WhitelistSyncState
 import com.lpr.fieldconfig.domain.Validators
 import com.lpr.fieldconfig.domain.ValidationResult
+import com.lpr.fieldconfig.domain.WhitelistExpiry
+import com.lpr.fieldconfig.domain.WhitelistExpiryStatus
 import com.lpr.fieldconfig.ui.components.DropdownField
 import com.lpr.fieldconfig.ui.components.EmptyState
 import com.lpr.fieldconfig.ui.components.FormTextField
 import com.lpr.fieldconfig.ui.components.InlineError
 import com.lpr.fieldconfig.ui.components.InfoBanner
 import com.lpr.fieldconfig.ui.components.LoadingState
+import com.lpr.fieldconfig.ui.components.StatusChip
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -89,6 +96,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -436,11 +444,21 @@ fun WhitelistScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = if (entriesLoaded) visibleEntries.size.toString() + " 条白名单" else "正在读取白名单",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = if (entriesLoaded) visibleEntries.size.toString() + " 条白名单" else "正在读取白名单",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val expiredCount = visibleEntries.count { WhitelistExpiry.isExpired(it.expiresAt) }
+                    if (entriesLoaded && expiredCount > 0) {
+                        Text(
+                            text = "· 已过期 " + expiredCount + " 条",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
                 if (query.isNotBlank()) {
                     TextButton(onClick = { query = "" }, enabled = !busy) { Text("清除筛选") }
                 }
@@ -734,11 +752,20 @@ private fun WhitelistRow(
     onDelete: () -> Unit,
     onWrite: () -> Unit,
 ) {
+    val expiryStatus = WhitelistExpiry.status(entry.expiresAt)
+    val expired = expiryStatus == WhitelistExpiryStatus.EXPIRED
     Card(
         onClick = onEdit,
         enabled = canEdit,
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(
+            containerColor = if (expired) {
+                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
+        ),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -747,18 +774,19 @@ private fun WhitelistRow(
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(entry.plate, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        entry.plate,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (expired) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    )
                     Text(
                         text = if (entry.enabled) "已启用" else "已停用",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (entry.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(
-                    text = "过期：" + (entry.expiresAt?.let { formatWhitelistDate(it) } ?: "不过期"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                ExpiryStatusLine(entry = entry, status = expiryStatus)
                 if (entry.useTimeRange) {
                     Text("允许时段：" + entry.timeStart + "–" + entry.timeEnd, style = MaterialTheme.typography.bodySmall)
                 }
@@ -799,6 +827,53 @@ private fun WhitelistRow(
     }
 }
 
+/** 列表行有效期状态：长期有效 / 有效（还剩 N 天）/ 即将到期（琥珀）/ 已过期（红），颜色口径与主题信号色一致。 */
+@Composable
+private fun ExpiryStatusLine(entry: WhitelistEntry, status: WhitelistExpiryStatus) {
+    val colors = MaterialTheme.colorScheme
+    when (status) {
+        WhitelistExpiryStatus.PERMANENT -> StatusChip(
+            text = "长期有效",
+            container = colors.secondaryContainer,
+            content = colors.onSecondaryContainer,
+        )
+        WhitelistExpiryStatus.VALID -> {
+            val days = WhitelistExpiry.daysRemaining(entry.expiresAt!!)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                StatusChip(text = "有效 · 还剩 " + days + " 天", container = colors.primaryContainer, content = colors.onPrimaryContainer)
+                Text(
+                    text = "到期：" + formatWhitelistDate(entry.expiresAt!!),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+        WhitelistExpiryStatus.EXPIRING_SOON -> {
+            val days = WhitelistExpiry.daysRemaining(entry.expiresAt!!)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                StatusChip(
+                    text = if (days <= 0L) "今天到期" else "即将到期 · 还剩 " + days + " 天",
+                    container = colors.tertiaryContainer,
+                    content = colors.onTertiaryContainer,
+                )
+                Text(
+                    text = "到期：" + formatWhitelistDate(entry.expiresAt!!),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+        WhitelistExpiryStatus.EXPIRED -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            StatusChip(text = "已过期", container = colors.errorContainer, content = colors.onErrorContainer)
+            Text(
+                text = "已于 " + formatWhitelistDate(entry.expiresAt!!) + " 到期，不再放行",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.error,
+            )
+        }
+    }
+}
+
 @Composable
 private fun WhitelistEntryDialog(
     entry: WhitelistEntry?,
@@ -814,6 +889,10 @@ private fun WhitelistEntryDialog(
     var expiresAt by remember(entry?.id) {
         mutableStateOf(entry?.expiresAt?.let { formatWhitelistDate(it) }.orEmpty())
     }
+    var neverExpires by remember(entry?.id) { mutableStateOf(entry?.expiresAt == null) }
+    var sliderDays by remember(entry?.id) {
+        mutableStateOf(WhitelistExpiry.sliderDaysForExpiry(entry?.expiresAt).toFloat())
+    }
     var useTimeRange by remember(entry?.id) { mutableStateOf(entry?.useTimeRange ?: false) }
     var timeStart by remember(entry?.id) { mutableStateOf(entry?.timeStart ?: "00:00:00") }
     var timeEnd by remember(entry?.id) { mutableStateOf(entry?.timeEnd ?: "23:59:59") }
@@ -823,16 +902,17 @@ private fun WhitelistEntryDialog(
     var validation by remember(entry?.id) { mutableStateOf<List<String>>(emptyList()) }
 
     val save = {
+        val effectiveExpiry = if (neverExpires) "" else expiresAt
         val issues = buildList {
             when (val plateResult = Validators.plate(plate)) {
                 is ValidationResult.Invalid -> addAll(plateResult.issues.map { it.message })
                 ValidationResult.Valid -> Unit
             }
-            val parsedExpiry = if (expiresAt.isBlank()) {
+            val parsedExpiry = if (effectiveExpiry.isBlank()) {
                 null
             } else {
                 try {
-                    LocalDate.parse(expiresAt.trim(), WhitelistDateFormatter)
+                    LocalDate.parse(effectiveExpiry.trim(), WhitelistDateFormatter)
                 } catch (_: DateTimeParseException) {
                     add("过期日期格式应为 yyyy-MM-dd")
                     null
@@ -847,10 +927,10 @@ private fun WhitelistEntryDialog(
         }
         validation = issues
         if (!busy && issues.isEmpty()) {
-            val expiryMillis = if (expiresAt.isBlank()) {
+            val expiryMillis = if (effectiveExpiry.isBlank()) {
                 null
             } else {
-                LocalDate.parse(expiresAt.trim(), WhitelistDateFormatter)
+                LocalDate.parse(effectiveExpiry.trim(), WhitelistDateFormatter)
                     .atTime(LocalTime.MAX)
                     .atZone(ZoneId.systemDefault())
                     .toInstant()
@@ -900,7 +980,33 @@ private fun WhitelistEntryDialog(
                     enabled = !busy,
                 )
                 SwitchRow(label = "启用此白名单", checked = enabled, onCheckedChange = { enabled = it }, enabled = !busy)
-                FormTextField(expiresAt, { expiresAt = it }, "过期日期（yyyy-MM-dd，可选）", enabled = !busy)
+                ExpiryPicker(
+                    neverExpires = neverExpires,
+                    sliderDays = sliderDays,
+                    expiresAtText = expiresAt,
+                    busy = busy,
+                    onNeverExpiresChange = { checked ->
+                        neverExpires = checked
+                        if (!checked && expiresAt.isBlank()) {
+                            expiresAt = formatWhitelistDate(WhitelistExpiry.expiryMillisForDays(sliderDays.roundToInt()))
+                        }
+                    },
+                    onSliderDaysChange = { days ->
+                        sliderDays = days
+                        expiresAt = formatWhitelistDate(WhitelistExpiry.expiryMillisForDays(days.roundToInt()))
+                    },
+                    onExpiresAtTextChange = { text ->
+                        expiresAt = text
+                        // 手动改日期时滑杆跟随（超出 1–365 天范围时钳制显示，日期本身不改）。
+                        try {
+                            val parsed = LocalDate.parse(text.trim(), WhitelistDateFormatter)
+                            val millis = parsed.atTime(LocalTime.MAX).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                            sliderDays = WhitelistExpiry.sliderDaysForExpiry(millis).toFloat()
+                        } catch (_: DateTimeParseException) {
+                            // 日期尚未输完整时不打扰滑杆。
+                        }
+                    },
+                )
                 SwitchRow(label = "启用时间段", checked = useTimeRange, onCheckedChange = { useTimeRange = it }, enabled = !busy)
                 if (useTimeRange) {
                     FormTextField(timeStart, { timeStart = it }, "开始时间（HH:mm:ss）", enabled = !busy)
@@ -914,6 +1020,69 @@ private fun WhitelistEntryDialog(
         confirmButton = { TextButton(onClick = save, enabled = !busy) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("取消") } },
     )
+}
+
+/**
+ * 有效期选择：滑杆按天滑动选有效期，实时换算并显示到期日期；
+ * 下方日期框保留手动精确输入，两者双向同步。关闭「长期有效」才显示滑杆。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExpiryPicker(
+    neverExpires: Boolean,
+    sliderDays: Float,
+    expiresAtText: String,
+    busy: Boolean,
+    onNeverExpiresChange: (Boolean) -> Unit,
+    onSliderDaysChange: (Float) -> Unit,
+    onExpiresAtTextChange: (String) -> Unit,
+) {
+    SwitchRow(
+        label = "长期有效（不设到期时间）",
+        checked = neverExpires,
+        onCheckedChange = onNeverExpiresChange,
+        enabled = !busy,
+    )
+    if (neverExpires) return
+    val days = sliderDays.roundToInt()
+    val previewMillis = WhitelistExpiry.expiryMillisForDays(days)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("有效期（滑动选择）", style = MaterialTheme.typography.labelLarge)
+        Text(
+            text = "有效期 " + days + " 天 · 到期 " + formatWhitelistDate(previewMillis) + "（当天 23:59 前有效）",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Slider(
+            value = sliderDays,
+            onValueChange = onSliderDaysChange,
+            valueRange = WhitelistExpiry.MIN_SLIDER_DAYS.toFloat()..WhitelistExpiry.MAX_SLIDER_DAYS.toFloat(),
+            steps = WhitelistExpiry.MAX_SLIDER_DAYS - WhitelistExpiry.MIN_SLIDER_DAYS - 1,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WhitelistExpiry.PRESET_DAYS.forEach { preset ->
+                FilterChip(
+                    selected = days == preset,
+                    onClick = { onSliderDaysChange(preset.toFloat()) },
+                    enabled = !busy,
+                    label = { Text(preset.toString() + " 天") },
+                )
+            }
+        }
+        Text(
+            text = "滑杆范围 1–365 天；更远的到期日可在下方日期框直接填写，滑杆会跟随显示（超出范围时钳制）。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FormTextField(
+            value = expiresAtText,
+            onValueChange = onExpiresAtTextChange,
+            label = "到期日期（yyyy-MM-dd）",
+            enabled = !busy,
+        )
+    }
 }
 
 @Composable
