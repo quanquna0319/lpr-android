@@ -1,6 +1,6 @@
 # 更新说明
 
-## 1.1.5（未发布，2026-12-04，源码已推送 main，暂无 Release）
+## 1.1.5（已发布，2026-12-04）：见 [Release v1.1.5](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.5)
 
 本次为白名单有效期与整体视觉的增强更新，不改变既有相机同步协议与行为（BUS / dbopr.php 读写、回读确认、「仅删除相机」语义均不变）。
 
