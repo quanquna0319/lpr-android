@@ -1,6 +1,6 @@
 # 更新说明
 
-## 1.1.6（未发布，2026-12-04，源码已推送 main，暂无 Release）
+## 1.1.6（已发布，2026-12-04）：见 [Release v1.1.6](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.6)
 
 本次为纯 UI 设计系统改版，不改变任何业务逻辑、数据结构与相机同步行为（白名单到期计算、BUS / dbopr.php 同步、CSV 格式均不变）。
 
