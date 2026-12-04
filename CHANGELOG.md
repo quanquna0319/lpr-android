@@ -1,6 +1,6 @@
 # 更新说明
 
-## 1.1.7（未发布，2026-12-04，源码已推送 main，暂无 Release）
+## 1.1.7（已发布，2026-12-04）：见 [Release v1.1.7](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.7)
 
 本次为界面细节修正，不改变任何业务逻辑与数据结构。
 

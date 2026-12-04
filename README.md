@@ -16,10 +16,10 @@
 
 ## 下载与 GitHub 自动构建
 
-- GitHub Release（含 APK/源码/校验和）：https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.6
+- GitHub Release（含 APK/源码/校验和）：https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.7
 - 源码仓库：https://github.com/quanquna0319/lpr-android
 - GitHub Actions：每次推送到 main 自动构建并上传 APK artifact；工作流见 `.github/workflows/build-apk.yml`。
-- 1.1.7（**未发布**，2026-12-04，源码已推送 main，暂无 Release）：「更多」改为「设置」并换齿轮图标；状态栏沉浸修复，应用背景延伸至状态栏之下、图标明暗跟随应用主题；设置页删除「能力与边界」及其后全部说明内容。详见 [CHANGELOG.md](CHANGELOG.md)。
+- 1.1.7 设置页精简与状态栏沉浸修复（2026-12-04）：见 [Release v1.1.7](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.7)，含 `lpr-android-1.1.7-release.apk`、`lpr-android-1.1.7-debug.apk` 及校验和。本次要点为设置页精简与状态栏沉浸修复：「更多」改为「设置」并换齿轮图标；状态栏沉浸修复，应用背景延伸至状态栏之下、图标明暗跟随应用主题；设置页删除「能力与边界」及其后全部说明内容。详见 [CHANGELOG.md](CHANGELOG.md)。
 - 1.1.6 Hyper 新拟态 UI 改版（2026-12-04）：见 [Release v1.1.6](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.6)，含 `lpr-android-1.1.6-release.apk`、`lpr-android-1.1.6-debug.apk` 及校验和。本次要点为按 hyper-neumorphic 设计系统（HyperOS + 新拟态 + 玻璃态）改版 UI：浮雕卡片、Mesh 光斑背景与玻璃底栏、无涟漪缩放按压 + 触觉反馈、输入框凹陷风；纯视觉改版，业务逻辑与同步行为不变。详见 [CHANGELOG.md](CHANGELOG.md)。
 - 1.1.5 白名单滑动到期与 UI 改版（2026-12-04）：见 [Release v1.1.5](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.5)，含 `lpr-android-1.1.5-release.apk`、`lpr-android-1.1.5-debug.apk` 及校验和。本次要点为白名单滑动选到期与 UI 改版：滑动选择到期时间、列表到期状态标识、车牌记录详情白名单命中提示，以及全应用圆角/容器色/排版的主题层统一。详见 [CHANGELOG.md](CHANGELOG.md)。
 - 1.1.4 行为修复版（删除白名单改为「仅删除相机」）：见 [Release v1.1.4](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.4)，含 `lpr-android-1.1.4-release.apk`、`lpr-android-1.1.4-debug.apk` 及校验和。本次把原「同时删除相机」改为「仅删除相机」：只删除相机侧白名单并回读确认，**本机记录保留**并标为「待写入相机」，不再误删本地数据；同步服务、界面文案与验证说明均已更新。
