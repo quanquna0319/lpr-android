@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -77,9 +78,15 @@ fun LprApp() {
     val bottomRoutes = setOf(Routes.DEVICES, Routes.RECOGNITION, Routes.WHITELIST, Routes.RULES, Routes.MORE)
 
     Scaffold(
+        // 透明脚手架：页面背景统一由 HyperMeshBackground 绘制（渐变 + Mesh 光斑）。
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         bottomBar = {
             if (currentRoute in bottomRoutes) {
-                NavigationBar {
+                NavigationBar(
+                    // 玻璃态底栏：半透明表面 + 无色调抬升，让 Mesh 光斑透出。
+                    containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                    tonalElevation = 0.dp,
+                ) {
                     BottomItem(navController, currentRoute, Routes.DEVICES, "设备", Icons.Outlined.Devices)
                     BottomItem(navController, currentRoute, Routes.RECOGNITION, "识别", Icons.Outlined.Visibility)
                     BottomItem(navController, currentRoute, Routes.WHITELIST, "白名单", Icons.Outlined.VerifiedUser)
@@ -89,11 +96,13 @@ fun LprApp() {
             }
         },
     ) { padding ->
-        NavHost(
-            navController = navController,
-            startDestination = Routes.DEVICES,
-            modifier = Modifier.fillMaxSize().padding(padding),
-        ) {
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+            com.lpr.fieldconfig.ui.theme.HyperMeshBackground()
+            NavHost(
+                navController = navController,
+                startDestination = Routes.DEVICES,
+                modifier = Modifier.fillMaxSize(),
+            ) {
             composable(Routes.DEVICES) {
                 DevicesScreen(
                     repository = container.deviceRepository,
@@ -241,6 +250,7 @@ fun LprApp() {
                     onOpenWeb = { openWeb(entry.arguments?.getString("deviceId")?.toLongOrNull() ?: 0L) },
                 )
             }
+            }
         }
     }
 }
@@ -253,9 +263,12 @@ private fun RowScope.BottomItem(
     label: String,
     icon: ImageVector,
 ) {
+    val navHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     NavigationBarItem(
         selected = currentRoute == route,
         onClick = {
+            // skill 规范：导航切换携带 TextHandleMove 触觉反馈。
+            navHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
             navController.navigate(route) {
                 popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                 launchSingleTop = true

@@ -21,3 +21,29 @@ val Green90 = Color(0xFFCDEEDB)
 val Green10 = Color(0xFF0A2A1A)
 
 /** 有效期状态色：有效（绿）走 Green*，临期走 Amber*，已过期走 Red*，与 DESIGN.md 的信号色口径一致。 */
+
+/**
+ * Hyper-Neumorphic 设计系统令牌（1.1.6 引入，源自 hyper-neumorphic skill）：
+ * HyperOS 蓝为主色，页面三段渐变、新拟态双色浮雕阴影色、玻璃态 Mesh 光斑色。
+ * 深色阴影色对按 skill 规范随深浅模式切换（NeumDarkLight / NeumDarkDark）。
+ */
+val HyperBlue = Color(0xFF007AFF)
+val HyperBlueDark = Color(0xFF0A84FF)
+val HyperPrimaryContainerLight = Color(0xFFD9E9FF)
+val HyperOnPrimaryContainerLight = Color(0xFF00325E)
+val HyperPrimaryContainerDark = Color(0xFF0B3D6E)
+val HyperBackgroundLight = Color(0xFFF2F4F8)
+val HyperBackgroundDark = Color(0xFF141A20)
+val HyperCardDark = Color(0xFF1D242C)
+
+/** 新拟态浮雕阴影色：浅色模式高光纯白、阴影蓝灰；深色模式高光提亮一档、阴影压到近黑。 */
+val NeumHighlightLight = Color(0xFFFFFFFF)
+val NeumShadowLight = Color(0xFFD1D9E6)
+val NeumHighlightDark = Color(0xFF2C3641)
+val NeumShadowDark = Color(0xFF0A0E13)
+
+/** 页面渐变（skill HyperColors 的 pageGradient 三段）。 */
+val PageGradientTopLight = Color(0xFFEAF1FF)
+val PageGradientMidLight = Color(0xFFF5F6FB)
+val PageGradientTopDark = Color(0xFF0D1420)
+val PageGradientMidDark = Color(0xFF12181F)

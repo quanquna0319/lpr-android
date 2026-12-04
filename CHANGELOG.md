@@ -1,5 +1,19 @@
 # 更新说明
 
+## 1.1.6（未发布，2026-12-04，源码已推送 main，暂无 Release）
+
+本次为纯 UI 设计系统改版，不改变任何业务逻辑、数据结构与相机同步行为（白名单到期计算、BUS / dbopr.php 同步、CSV 格式均不变）。
+
+### UI 改版：Hyper-Neumorphic 设计系统
+
+- 引入 hyper-neumorphic 设计系统（HyperOS + 新拟态 + 玻璃态），新增主题层 `ui/theme/Hyper.kt`：HyperColors 深浅色令牌（页面三段渐变、卡片底色、Mesh 光斑色、玻璃描边色），由主题统一注入。
+- **新拟态浮雕**：全应用列表卡片（设备、白名单、识别记录、规则、局域网候选、人工录入行）与提示条统一改用 `HyperCard` 凸起面——BlurMaskFilter 双色浮雕阴影（左上高光 + 右下暗影）替代原 M3 elevation 阴影；阴影色对随深浅模式自动切换。
+- **玻璃态**：应用根部铺设 Mesh 光斑背景（渐变 + 径向光斑，全局只画一层），各页 Scaffold 与顶部栏改透明透出光斑；底部导航改为半透明玻璃底栏；卡片表面叠加玻璃渐变描边与顶部高光。
+- **色板与圆角**：主色换为 HyperOS 蓝（浅色 #007AFF / 深色 #0A84FF），背景与深色容器色阶按新色板调整；圆角体系按 skill 层级重排（卡片 20dp、按钮 26dp、弹窗 24dp、输入框/芯片 16dp）；标题字重统一 SemiBold、标签 Medium。
+- **无涟漪 + 触觉**：按 skill 规范全局关闭涟漪（LocalRippleConfiguration 置空）；可点击卡片改用无涟漪缩放按压动画（按下 0.97、150ms 回弹）并携带 TextHandleMove 触觉；底部导航切换、白名单开关（LongPress）、到期滑杆拖拽结束（TextHandleMove）均补触觉反馈。白名单到期 Slider 的功能、范围与换算口径不变，仅视觉与反馈变化。
+- **输入框凹陷风**：表单输入框、下拉框与车牌输入框统一 16dp 圆角 + 低层容器底色，呈凹陷观感。
+- 深浅色均已适配，文字沿用 M3 onSurface/onBackground 色，对比度不低于改版前。
+
 ## 1.1.5（已发布，2026-12-04）：见 [Release v1.1.5](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.5)
 
 本次为白名单有效期与整体视觉的增强更新，不改变既有相机同步协议与行为（BUS / dbopr.php 读写、回读确认、「仅删除相机」语义均不变）。

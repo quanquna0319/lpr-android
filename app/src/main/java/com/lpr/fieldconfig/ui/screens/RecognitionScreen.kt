@@ -23,8 +23,6 @@ import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -37,6 +35,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -59,6 +59,7 @@ import com.lpr.fieldconfig.data.repository.ValidationException
 import com.lpr.fieldconfig.domain.Validators
 import com.lpr.fieldconfig.domain.ValidationResult
 import com.lpr.fieldconfig.ui.components.DropdownField
+import com.lpr.fieldconfig.ui.components.HyperCard
 import com.lpr.fieldconfig.ui.components.EmptyState
 import com.lpr.fieldconfig.ui.components.FormTextField
 import com.lpr.fieldconfig.ui.components.InlineError
@@ -174,8 +175,10 @@ fun RecognitionScreen(
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
                 title = { Text("车牌识别") },
                 actions = {
                     IconButton(onClick = { importLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "application/csv")) }) {
@@ -322,10 +325,9 @@ private fun PlateRecordRow(
     deviceName: String?,
     onClick: () -> Unit,
 ) {
-    Card(
+    HyperCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(14.dp),

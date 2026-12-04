@@ -29,8 +29,6 @@ import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -48,6 +46,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +56,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -80,6 +80,7 @@ import com.lpr.fieldconfig.domain.ValidationResult
 import com.lpr.fieldconfig.domain.WhitelistExpiry
 import com.lpr.fieldconfig.domain.WhitelistExpiryStatus
 import com.lpr.fieldconfig.ui.components.DropdownField
+import com.lpr.fieldconfig.ui.components.HyperCard
 import com.lpr.fieldconfig.ui.components.EmptyState
 import com.lpr.fieldconfig.ui.components.FormTextField
 import com.lpr.fieldconfig.ui.components.InlineError
@@ -324,8 +325,10 @@ fun WhitelistScreen(
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
                 title = { Text("白名单") },
                 actions = {
                     IconButton(onClick = { importLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "application/csv")) }, enabled = !busy) {
@@ -754,18 +757,15 @@ private fun WhitelistRow(
 ) {
     val expiryStatus = WhitelistExpiry.status(entry.expiresAt)
     val expired = expiryStatus == WhitelistExpiryStatus.EXPIRED
-    Card(
+    HyperCard(
         onClick = onEdit,
         enabled = canEdit,
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = if (expired) {
-                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            },
-        ),
+        fill = if (expired) {
+            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -1053,9 +1053,14 @@ private fun ExpiryPicker(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.primary,
         )
+        val sliderHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
         Slider(
             value = sliderDays,
             onValueChange = onSliderDaysChange,
+            // skill 规范：Slider 拖拽结束触发 TextHandleMove 触觉反馈（功能与换算逻辑不变）。
+            onValueChangeFinished = {
+                sliderHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            },
             valueRange = WhitelistExpiry.MIN_SLIDER_DAYS.toFloat()..WhitelistExpiry.MAX_SLIDER_DAYS.toFloat(),
             steps = WhitelistExpiry.MAX_SLIDER_DAYS - WhitelistExpiry.MIN_SLIDER_DAYS - 1,
             enabled = !busy,
@@ -1098,7 +1103,16 @@ private fun SwitchRow(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge)
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        val switchHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+        Switch(
+            checked = checked,
+            // skill 规范：Switch 切换触发 LongPress 触觉反馈。
+            onCheckedChange = { value ->
+                switchHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                onCheckedChange(value)
+            },
+            enabled = enabled,
+        )
     }
 }
 
@@ -1165,8 +1179,8 @@ private fun SyncErrorCard(
     val failures = remember(rawMessage) { parseSyncFailure(rawMessage) }
     val headlineKind = failures.first().kind
     var showRaw by remember(rawMessage) { mutableStateOf(false) }
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    HyperCard(
+        fill = MaterialTheme.colorScheme.errorContainer,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(

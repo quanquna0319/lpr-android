@@ -126,6 +126,13 @@ fun PlateInputField(
             val text = error ?: hint
             if (text != null) Text(text)
         },
+        // Hyper 凹陷风（1.1.6）：与 FormTextField 统一 16dp 圆角 + 低层容器底色。
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
         modifier = modifier.fillMaxWidth(),
     )
 }
