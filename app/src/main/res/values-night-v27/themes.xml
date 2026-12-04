@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- android:windowLightNavigationBar 需要 API 27，minSdk 26 的 values-night 中设置会触发 lint NewApi 错误；
+         故完整夜间主题在此 v27 变体中保留该属性，API 27+ 夜间由此定义生效，效果与此前一致。
+         API 26 夜间走 values-night（无此属性，该版本导航栏默认即深色，视觉不变）。 -->
+    <style name="Theme.LprConfig" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowBackground">@color/app_background_dark</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>
