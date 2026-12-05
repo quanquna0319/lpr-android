@@ -43,6 +43,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lpr.fieldconfig.data.Device
+import com.lpr.fieldconfig.data.net.BusPortProbe
+import com.lpr.fieldconfig.data.net.BusPortProbeReport
+import com.lpr.fieldconfig.data.net.BusPortStatus
 import com.lpr.fieldconfig.data.net.VzCredentials
 import com.lpr.fieldconfig.data.net.VzHttpClient
 import com.lpr.fieldconfig.data.net.VzResult
@@ -93,6 +96,7 @@ fun DeviceDetailScreen(
     var probeMessage by remember { mutableStateOf<String?>(null) }
     var probeMessageIsError by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val busProbe = remember { BusPortProbe() }
 
     LaunchedEffect(deviceId) {
         deviceRepository.observe(deviceId).collectLatest {
@@ -112,6 +116,7 @@ fun DeviceDetailScreen(
             probing = true
             probeMessage = null
             probeMessageIsError = false
+            var probeMessageNote: String? = null
             try {
                 deviceRepository.setStatus(target.id, DeviceStatus.CHECKING)
                 val password = deviceRepository.password(target).orEmpty()
@@ -122,12 +127,15 @@ fun DeviceDetailScreen(
                     val encode = async { httpClient.readEncode(target, 0, credentials) }
                     val osd = async { httpClient.readOsd(target, 0, credentials) }
                     val manual = async { httpClient.readManual(target, 0, credentials) }
+                    // BUS 端口探测只发 start_login 握手，不触达任何写命令；已配置端口排在候选表最前。
+                    val bus = async { busProbe.probe(target.host, busProbe.candidatePorts(target.busPort)) }
                     ProbeResults(
                         firmware = firmware.await(),
                         network = network.await(),
                         encode = encode.await(),
                         osd = osd.await(),
                         manual = manual.await(),
+                        bus = bus.await(),
                     )
                 }
                 val firmwareResult = results.firmware
@@ -135,6 +143,7 @@ fun DeviceDetailScreen(
                 val encodeResult = results.encode
                 val osdResult = results.osd
                 val manualResult = results.manual
+                val busResult = results.bus
                 val confirmed = mutableListOf<String>()
                 var reachable = false
 
@@ -175,19 +184,34 @@ fun DeviceDetailScreen(
                     deviceRepository.markCapability(target.id, DeviceCapability.MANUAL_RESULT_WRITE, CapabilityState.SUPPORTED)
                     confirmed += "人工结果读取/写入"
                 }
+                // 私有 BUS 端口：确认后即可用于白名单通道；探测只发握手。
+                val busConfirmedPort = busResult.confirmedPort
+                if (busConfirmedPort != null) {
+                    reachable = true
+                    deviceRepository.markCapability(target.id, DeviceCapability.BUS_PORT, CapabilityState.SUPPORTED)
+                    confirmed += "私有 BUS 端口 " + busConfirmedPort
+                    if (busConfirmedPort != target.busPort) {
+                        deviceRepository.save(target.copy(busPort = busConfirmedPort))
+                        probeMessageNote = "已把设备的私有 BUS 端口从 " + target.busPort + " 更正为 " + busConfirmedPort + "。"
+                    }
+                } else if (busResult.outcomes.any { it.port == target.busPort && it.status == BusPortStatus.CONNECTION_REFUSED }) {
+                    deviceRepository.markCapability(target.id, DeviceCapability.BUS_PORT, CapabilityState.UNSUPPORTED)
+                }
+                val busNote = busResult.describe()
                 if (reachable) {
                     deviceRepository.setStatus(target.id, DeviceStatus.ONLINE)
                     deviceRepository.markCapability(target.id, DeviceCapability.WEB_FALLBACK, CapabilityState.SUPPORTED)
                     probeMessage = if (confirmed.isEmpty()) {
-                        "设备可访问，但未返回可确认的配置参数；未确认配置能力。"
+                        "设备可访问，但未返回可确认的配置参数；未确认配置能力。" + busNote
                     } else {
                         "设备可达；已确认：" + confirmed.joinToString("、") +
-                            "。能力确认不代表写入已经成功；重启能力仍未验证。"
+                            "。能力确认不代表写入已经成功；重启能力仍未验证。" + busNote +
+                            (probeMessageNote?.let { " " + it } ?: "")
                     }
                 } else {
                     deviceRepository.setStatus(target.id, DeviceStatus.ERROR)
                     probeMessageIsError = true
-                    probeMessage = "检测失败：设备未返回可确认的 HTTP 响应。未确认设备能力。"
+                    probeMessage = "检测失败：设备未返回可确认的 HTTP 响应。未确认设备能力。" + busNote
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -452,6 +476,7 @@ private data class ProbeResults(
     val encode: VzResult<EncodeParams>,
     val osd: VzResult<OsdParams>,
     val manual: VzResult<ManualResultParams>,
+    val bus: BusPortProbeReport,
 )
 
 private fun capabilityLabel(capability: DeviceCapability): String = when (capability) {
@@ -470,6 +495,7 @@ private fun capabilityLabel(capability: DeviceCapability): String = when (capabi
     DeviceCapability.WEB_FALLBACK -> "网页回退"
     DeviceCapability.WHITELIST_READ -> "白名单读取"
     DeviceCapability.WHITELIST_WRITE -> "白名单写入"
+    DeviceCapability.BUS_PORT -> "私有 BUS 端口"
 }
 
 @Composable

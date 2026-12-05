@@ -34,6 +34,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -57,6 +58,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lpr.fieldconfig.data.Device
+import com.lpr.fieldconfig.data.net.BusPortProbe
 import com.lpr.fieldconfig.data.repository.DeviceRepository
 import com.lpr.fieldconfig.data.repository.ValidationException
 import com.lpr.fieldconfig.domain.DeviceStatus
@@ -226,6 +228,12 @@ private fun DeviceEditDialog(
     var username by remember { mutableStateOf(initial?.username.orEmpty()) }
     var password by remember { mutableStateOf("") }
     var validation by remember { mutableStateOf<List<String>>(emptyList()) }
+    // BUS 端口探测：只发 start_login 握手，不发送任何写命令。
+    var busProbeRunning by remember { mutableStateOf(false) }
+    var busProbeMessage by remember { mutableStateOf<String?>(null) }
+    var busProbeFailed by remember { mutableStateOf(false) }
+    val busProbe = remember { BusPortProbe() }
+    val busProbeScope = rememberCoroutineScope()
 
     val save = {
         val issues = buildList {
@@ -266,6 +274,72 @@ private fun DeviceEditDialog(
                 FormTextField(host, { host = it }, "设备 IP")
                 FormTextField(port, { port = it }, "HTTP 端口")
                 FormTextField(busPort, { busPort = it }, "私有 BUS 端口（默认 8131）")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val targetHost = host.trim()
+                            val hostIssue = Validators.ipv4(targetHost)
+                            if (hostIssue is com.lpr.fieldconfig.domain.ValidationResult.Invalid) {
+                                busProbeFailed = true
+                                busProbeMessage = "探测前请先填写有效的设备 IP 地址"
+                            } else {
+                                busProbeScope.launch {
+                                    busProbeRunning = true
+                                    busProbeMessage = null
+                                    busProbeFailed = false
+                                    try {
+                                        val report = busProbe.probe(
+                                            host = targetHost,
+                                            ports = busProbe.candidatePorts(busPort.toIntOrNull()),
+                                        )
+                                        val port = report.confirmedPort
+                                        if (port != null) {
+                                            busPort = port.toString()
+                                            busProbeMessage = report.describe() + "已自动填入，保存后生效。"
+                                        } else {
+                                            busProbeFailed = true
+                                            busProbeMessage = report.describe()
+                                        }
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        busProbeFailed = true
+                                        busProbeMessage = "探测失败：" + (e.message ?: "未知错误")
+                                    } finally {
+                                        busProbeRunning = false
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !busProbeRunning,
+                    ) {
+                        if (busProbeRunning) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(if (busProbeRunning) "正在探测…" else "探测 BUS 端口")
+                    }
+                    Text(
+                        "仅发握手，不改设备配置",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                busProbeMessage?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (busProbeFailed) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                    )
+                }
                 FormTextField(username, { username = it }, "用户名（可选）")
                 FormTextField(password, { password = it }, "密码（留空不修改）", secure = true)
                 Text("密码使用 Android Keystore 加密保存；不会写入导出文件。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

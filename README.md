@@ -4,7 +4,7 @@
 
 ## 已实现范围
 
-- 设备台账：手动添加/编辑/删除、搜索、连接检测、固件读取、凭据加密保存、已确认能力的远程重启。
+- 设备台账：手动添加/编辑/删除、搜索、连接检测、固件读取、凭据加密保存、已确认能力的远程重启。设备编辑框提供「探测 BUS 端口」按钮，通过 start_login 协议指纹自动发现并回填相机私有 BUS 端口（默认 8131），只发握手、不发写命令；设备详情页的「检测设备能力」也纳入 BUS 指纹。
 - 局域网搜索：设备页右上角“搜索局域网相机”；扫描本机 /24 的 HTTP 指纹并被动监听已知组播线索，候选勾选后加入台账。不发送未确认的组播探测报文。
 - 网络参数：读取、校验、本地草稿、直接写入、修改 IP 前确认。
 - 视频/OSD：源工具选项、范围校验、本地草稿；接口响应可确认时直接写入，否则网页完成。
@@ -16,7 +16,8 @@
 
 ## 下载与 GitHub 自动构建
 
-- GitHub Release（含 APK/源码/校验和）：https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.7
+- GitHub Release（含 APK/源码/校验和）：https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.8
+- 1.1.8 BUS 端口探测（2026-12-05）：设备编辑框新增 BUS 端口探测按钮与设备能力检测纳入 BUS 指纹。详见 [CHANGELOG.md](CHANGELOG.md)。
 - 源码仓库：https://github.com/quanquna0319/lpr-android
 - GitHub Actions：每次推送到 main 自动构建并上传 APK artifact；工作流见 `.github/workflows/build-apk.yml`。
 - 1.1.7 设置页精简与状态栏沉浸修复（2026-12-04）：见 [Release v1.1.7](https://github.com/quanquna0319/lpr-android/releases/tag/v1.1.7)，含 `lpr-android-1.1.7-release.apk`、`lpr-android-1.1.7-debug.apk` 及校验和。本次要点为设置页精简与状态栏沉浸修复：「更多」改为「设置」并换齿轮图标；状态栏沉浸修复，应用背景延伸至状态栏之下、图标明暗跟随应用主题；设置页删除「能力与边界」及其后全部说明内容。详见 [CHANGELOG.md](CHANGELOG.md)。

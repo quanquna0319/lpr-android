@@ -31,6 +31,9 @@ enum class DeviceCapability {
     WHITELIST_READ,
     WHITELIST_WRITE,
     WEB_FALLBACK,
+
+    /** 相机私有 BUS 端口已探测确认（只代表 start_login 握手可达）。 */
+    BUS_PORT,
 }
 
 enum class CapabilityState {
